@@ -93,6 +93,102 @@ async function generatePDF() {
 }
 
 // Send HTML and PDF reports through email.
+// async function sendReportEmail(stats) {
+//   const transporter = nodemailer.createTransport({
+//     host: process.env.MAIL_HOST,
+//     port: Number(process.env.MAIL_PORT || 465),
+//     secure: process.env.MAIL_SECURE === "true",
+//     auth: {
+//       user: process.env.MAIL_USER,
+//       pass: process.env.MAIL_PASS
+//     }
+//   });
+
+//   const status = stats.failures === 0 ? "PASSED" : "FAILED";
+
+//   const attachments = [];
+
+//   // Attach PDF report.
+//   if (fs.existsSync(pdfReportPath)) {
+//     attachments.push({
+//       filename: `${reportFilename}.pdf`,
+//       path: pdfReportPath,
+//       contentType: "application/pdf"
+//     });
+//   }
+
+//   // Attach original HTML report.
+//   if (fs.existsSync(htmlReportPath)) {
+//     attachments.push({
+//       filename: `${reportFilename}.html`,
+//       path: htmlReportPath,
+//       contentType: "text/html"
+//     });
+//   }
+
+//   await transporter.sendMail({
+//     from: process.env.MAIL_USER,
+//     to: process.env.MAIL_TO,
+//     subject: `Selenium Automation Report - ${status}`,
+
+//     html: `
+//       <div style="font-family:Arial,sans-serif; line-height:1.6;">
+//         <h2>WCS Automation Test Report</h2>
+
+//         <p>
+//           <b>Status:</b>
+//           <span style="color:${stats.failures === 0 ? "green" : "red"};">
+//             ${status}
+//           </span>
+//         </p>
+
+//         <table cellpadding="8" cellspacing="0" border="1"
+//           style="border-collapse:collapse;">
+//           <tr>
+//             <td><b>Total Tests</b></td>
+//             <td>${stats.tests}</td>
+//           </tr>
+//           <tr>
+//             <td><b>Passed</b></td>
+//             <td>${stats.passes}</td>
+//           </tr>
+//           <tr>
+//             <td><b>Failed</b></td>
+//             <td>${stats.failures}</td>
+//           </tr>
+//           <tr>
+//             <td><b>Pending</b></td>
+//             <td>${stats.pending}</td>
+//           </tr>
+//           <tr>
+//             <td><b>Duration</b></td>
+//             <td>${(stats.duration / 1000).toFixed(2)} seconds</td>
+//           </tr>
+//         </table>
+
+//         <p>
+//           Please find the PDF and HTML automation reports attached.
+//         </p>
+
+//         <p>
+//           The PDF is recommended for reading and sharing.
+//           The HTML report contains the interactive test details.
+//         </p>
+
+//         <br>
+//         <p>Regards,<br>QA Automation Team</p>
+//       </div>
+//     `,
+
+//     attachments
+//   });
+
+//   console.log("✓ Test report email sent successfully.");
+// }
+
+
+// Send PDF report through email.
+// HTML and JSON reports remain available as GitHub Actions artifacts.
 async function sendReportEmail(stats) {
   const transporter = nodemailer.createTransport({
     host: process.env.MAIL_HOST,
@@ -108,22 +204,26 @@ async function sendReportEmail(stats) {
 
   const attachments = [];
 
-  // Attach PDF report.
+  // Attach PDF only, with a safe size limit.
   if (fs.existsSync(pdfReportPath)) {
-    attachments.push({
-      filename: `${reportFilename}.pdf`,
-      path: pdfReportPath,
-      contentType: "application/pdf"
-    });
-  }
+    const pdfSizeMB =
+      fs.statSync(pdfReportPath).size / (1024 * 1024);
 
-  // Attach original HTML report.
-  if (fs.existsSync(htmlReportPath)) {
-    attachments.push({
-      filename: `${reportFilename}.html`,
-      path: htmlReportPath,
-      contentType: "text/html"
-    });
+    console.log(`PDF attachment size: ${pdfSizeMB.toFixed(2)} MB`);
+
+    if (pdfSizeMB <= 15) {
+      attachments.push({
+        filename: `${reportFilename}.pdf`,
+        path: pdfReportPath,
+        contentType: "application/pdf"
+      });
+    } else {
+      console.warn(
+        "PDF exceeds 15 MB. Skipping attachment to avoid Gmail size limits."
+      );
+    }
+  } else {
+    console.warn("PDF report not found. Sending email without attachment.");
   }
 
   await transporter.sendMail({
@@ -167,12 +267,13 @@ async function sendReportEmail(stats) {
         </table>
 
         <p>
-          Please find the PDF and HTML automation reports attached.
+          The PDF report is attached when its size is within the
+          attachment limit.
         </p>
 
         <p>
-          The PDF is recommended for reading and sharing.
-          The HTML report contains the interactive test details.
+          The HTML and JSON reports are available in the
+          GitHub Actions workflow artifacts.
         </p>
 
         <br>
@@ -185,6 +286,7 @@ async function sendReportEmail(stats) {
 
   console.log("✓ Test report email sent successfully.");
 }
+
 
 // Execute Mocha tests.
 async function runTests() {
