@@ -353,6 +353,97 @@ describe("Expected Page - Document Details Functional Test Cases", function () {
     console.log("✓ TC_EXP_113 PASSED");
   });
 
+
+it("TC_EXP_0011 - Verify Print Barcode Label logs today's date in browser console", async function () {
+  console.log("\n========== TC_EXP_011 - PRINT BARCODE LABEL DATE ==========");
+
+  // Step 1: Ensure Document Details tab is active.
+  await expectedDetailsPage.clickTab("documentDetails");
+
+  // Step 2: Calculate today's date in YYYY-MM-DD format.
+  const today = await driver.executeScript(() => {
+    const date = new Date();
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  });
+
+  console.log("Expected today's date:", today);
+
+  // Step 3: Capture browser console.log messages.
+  await driver.executeScript(() => {
+    window.__testConsoleLogs = [];
+
+    const originalLog = console.log;
+
+    console.log = function (...args) {
+      window.__testConsoleLogs.push(
+        args.map((arg) => {
+          if (typeof arg === "object") {
+            return JSON.stringify(arg);
+          }
+          return String(arg);
+        }).join(" ")
+      );
+
+      originalLog.apply(console, args);
+    };
+  });
+
+  // Step 4: Locate Print Barcode Label.
+  const printBarcodeLink = By.xpath(
+    "//a[contains(@ng-click,'printBarcode') " +
+    "and contains(normalize-space(.),'Print Barcode Label')]"
+  );
+
+  const button = await expectedDetailsPage.waitForVisible(
+    printBarcodeLink,
+    30000
+  );
+
+  expect(await button.isDisplayed()).to.equal(true);
+
+  // Step 5: Click Print Barcode Label.
+  await driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    button
+  );
+
+  await button.click();
+
+  console.log("Print Barcode Label clicked.");
+
+  // Step 6: Wait for today's date to appear in browser console logs.
+  const logs = await driver.wait(
+    async () => {
+      const capturedLogs = await driver.executeScript(
+        "return window.__testConsoleLogs || [];"
+      );
+
+      const matchingLog = capturedLogs.find(
+        (log) => log.includes(today)
+      );
+
+      return matchingLog ? capturedLogs : false;
+    },
+    15000,
+    "Today's date was not found in browser console after clicking Print Barcode Label."
+  );
+
+  // Step 7: Verify the date.
+  const dateLog = logs.find((log) => log.includes(today));
+
+  console.log("Actual browser console log:", dateLog);
+
+  expect(dateLog).to.include(today);
+
+  console.log("✓ Today's date verified in browser console.");
+  console.log("✓ TC_EXP_011 PASSED");
+});
+
+
   it("TC_EXP_011 - Verify document status message and background based on attachment icon", async function () {
     // await expectedPage.open();
 
