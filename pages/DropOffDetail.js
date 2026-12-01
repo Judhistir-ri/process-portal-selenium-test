@@ -2300,6 +2300,285 @@ async completeCourierOrderWithShippingLabels() {
     await this.driver.sleep(500);
   }
 
+
+  // ============================================================
+  // DOCUMENT POPUP LOCATORS
+  // ============================================================
+
+  get documentPopup() {
+    return By.css("div.modal.in[role='dialog']");
+  }
+
+  get documentPopupHeader() {
+    return By.css(
+      "div.modal.in[role='dialog'] .modal-header"
+    );
+  }
+
+  get documentPopupCloseX() {
+    return By.css(
+      "div.modal.in[role='dialog'] button.close, " +
+      "div.modal.in[role='dialog'] [ng-click='cancel()']"
+    );
+  }
+
+  get documentPopupCancelButton() {
+    return By.xpath(
+      "//div[contains(@class,'modal') and contains(@class,'in')]" +
+      "//button[normalize-space()='Cancel']"
+    );
+  }
+
+  get sendBillButton() {
+    return By.css(
+      "div.modal.in button[ng-click='sendBill(order)']"
+    );
+  }
+
+  get billSuccessToast() {
+    return By.css(
+      "#toast-container .toast-message"
+    );
+  }
+
+  // ============================================================
+  // WAIT FOR DOCUMENT POPUP TO OPEN
+  // ============================================================
+
+  async waitForDocumentPopup(docId, timeout = 60000) {
+    const modal = await this.driver.wait(
+      async () => {
+        const modals = await this.driver.findElements(
+          this.documentPopup
+        );
+
+        for (const element of modals) {
+          try {
+            if (await element.isDisplayed()) {
+              return element;
+            }
+          } catch (error) {
+            // Ignore stale modal.
+          }
+        }
+
+        return false;
+      },
+      timeout,
+      "Document popup did not open."
+    );
+
+    await this.waitForLoadingToFinish(timeout);
+
+    // Wait until the popup header identifies the selected Doc ID.
+    await this.driver.wait(
+      async () => {
+        try {
+          const header = await modal.findElement(
+            By.css(".modal-header")
+          );
+
+          const headerText = (
+            await header.getText()
+          ).trim();
+
+          return headerText.includes(String(docId));
+        } catch (error) {
+          return false;
+        }
+      },
+      timeout,
+      `Document popup header did not contain Doc ID ${docId}.`
+    );
+
+    console.log(
+      `✓ Document popup opened for Doc ID: ${docId}`
+    );
+
+    return modal;
+  }
+
+  // ============================================================
+  // CLICK SEND BILL
+  // ============================================================
+
+  async clickSendBill(timeout = 90000) {
+    await this.waitForLoadingToFinish(timeout);
+
+    const button = await this.driver.wait(
+      until.elementLocated(this.sendBillButton),
+      30000,
+      "Send Bill button was not found."
+    );
+
+    await this.driver.wait(
+      until.elementIsVisible(button),
+      20000,
+      "Send Bill button is not visible."
+    );
+
+    await this.driver.wait(
+      until.elementIsEnabled(button),
+      20000,
+      "Send Bill button is disabled."
+    );
+
+    await this.driver.executeScript(
+      "arguments[0].scrollIntoView({block:'center'});",
+      button
+    );
+
+    // Check the loading overlay immediately before clicking.
+    await this.waitForLoadingToFinish(timeout);
+
+    await button.click();
+
+    console.log("✓ Send Bill button clicked.");
+
+    return true;
+  }
+
+  // ============================================================
+  // VERIFY BILL SENT SUCCESSFULLY
+  // ============================================================
+
+  async waitForBillSentSuccessfully(timeout = 30000) {
+    return await this.driver.wait(
+      async () => {
+        const messages = await this.driver.findElements(
+          this.billSuccessToast
+        );
+
+        for (const message of messages) {
+          try {
+            if (!(await message.isDisplayed())) {
+              continue;
+            }
+
+            const text = (
+              await message.getText()
+            ).trim();
+
+            if (
+              text.toLowerCase().includes(
+                "bill sent successfully"
+              )
+            ) {
+              console.log(
+                `✓ Success notification: ${text}`
+              );
+
+              return text;
+            }
+          } catch (error) {
+            // Toast can refresh during Angular updates.
+          }
+        }
+
+        return false;
+      },
+      timeout,
+      "Bill sent successfully notification was not displayed."
+    );
+  }
+
+  // ============================================================
+  // CLOSE DOCUMENT POPUP USING X OR CANCEL
+  // ============================================================
+
+  async closeDocumentPopup(timeout = 20000) {
+    const modal = await this.driver.wait(
+      until.elementLocated(this.documentPopup),
+      timeout,
+      "Document popup was not found while closing."
+    );
+
+    await this.driver.wait(
+      until.elementIsVisible(modal),
+      10000,
+      "Document popup is not visible."
+    );
+
+    let closedUsing = "";
+
+    // First try the X icon.
+    const closeButtons = await modal.findElements(
+      this.documentPopupCloseX
+    );
+
+    for (const closeButton of closeButtons) {
+      try {
+        if (
+          await closeButton.isDisplayed() &&
+          await closeButton.isEnabled()
+        ) {
+          await closeButton.click();
+          closedUsing = "X icon";
+          break;
+        }
+      } catch (error) {
+        // Try Cancel if the X icon is not clickable.
+      }
+    }
+
+    // Fallback: Cancel button.
+    if (!closedUsing) {
+      const cancelButtons = await modal.findElements(
+        this.documentPopupCancelButton
+      );
+
+      for (const cancelButton of cancelButtons) {
+        try {
+          if (
+            await cancelButton.isDisplayed() &&
+            await cancelButton.isEnabled()
+          ) {
+            await cancelButton.click();
+            closedUsing = "Cancel button";
+            break;
+          }
+        } catch (error) {
+          // Continue to the final verification.
+        }
+      }
+    }
+
+    if (!closedUsing) {
+      throw new Error(
+        "Could not close Document popup using X or Cancel."
+      );
+    }
+
+    // Verify the modal is actually closed.
+    await this.driver.wait(
+      async () => {
+        const modals = await this.driver.findElements(
+          this.documentPopup
+        );
+
+        for (const element of modals) {
+          try {
+            if (await element.isDisplayed()) {
+              return false;
+            }
+          } catch (error) {
+            // Modal removed from DOM.
+          }
+        }
+
+        return true;
+      },
+      timeout,
+      "Document popup did not close."
+    );
+
+    console.log(
+      `✓ Document popup closed using ${closedUsing}.`
+    );
+
+    return true;
+  }
+
   
 
 }
