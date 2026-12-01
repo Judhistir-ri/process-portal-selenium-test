@@ -306,7 +306,8 @@ async function selectRandomNonCardPayment() {
                 );
 
                 await usAuthentication.selectDocument(
-                    "General (Others)"
+                    // "General (Others)",
+                    "Federal Government (Others)"
                 );
 
                 // ------------------------------------------

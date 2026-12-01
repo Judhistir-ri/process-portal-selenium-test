@@ -1,4 +1,3 @@
-
 const { By, until } = require("selenium-webdriver");
 
 class LoginPage {
@@ -13,6 +12,13 @@ class LoginPage {
 
         this.password =
             By.css("input[placeholder='Password']");
+
+        // reCAPTCHA locators
+        this.recaptchaIframe =
+            By.css("iframe[title='reCAPTCHA'], iframe[src*='recaptcha/api2/anchor']");
+
+        this.recaptchaCheckbox =
+            By.id("recaptcha-anchor");
 
         this.loginButton =
             By.xpath("//button[normalize-space()='Sign In']");
@@ -300,13 +306,83 @@ class LoginPage {
     }
 
     // ==========================================
+    // CLICK "I'M NOT A ROBOT" CHECKBOX
+    // ==========================================
+
+    async clickCaptchaCheckbox() {
+
+        console.log("Clicking 'I'm not a robot' checkbox...");
+
+        try {
+
+            // 1. Find the visible reCAPTCHA iframe and scroll it into view
+            const iframe =
+                await this.findInteractable(
+                    this.recaptchaIframe,
+                    20000
+                );
+
+            await this.driver.executeScript(
+                `
+                arguments[0].scrollIntoView({
+                    block: "center",
+                    inline: "center"
+                });
+                `,
+                iframe
+            );
+
+            await this.driver.sleep(300);
+
+            // 2. Switch into the reCAPTCHA iframe
+            await this.driver.switchTo().frame(iframe);
+
+            // 3. Locate and click the checkbox
+            const checkbox =
+                await this.driver.wait(
+                    until.elementLocated(
+                        this.recaptchaCheckbox
+                    ),
+                    10000
+                );
+
+            await this.driver.wait(
+                until.elementIsVisible(checkbox),
+                10000
+            );
+
+            try {
+
+                await checkbox.click();
+
+            } catch (error) {
+
+                console.log(
+                    "Normal checkbox click failed. Using JavaScript click..."
+                );
+
+                await this.driver.executeScript(
+                    "arguments[0].click();",
+                    checkbox
+                );
+            }
+
+            console.log("✓ 'I'm not a robot' checkbox clicked");
+
+        } finally {
+
+            // 4. Always switch back to the main document context
+            await this.driver.switchTo().defaultContent();
+        }
+    }
+
+    // ==========================================
     // WAIT UNTIL CAPTCHA IS SOLVED
     // ==========================================
 
     async waitForCaptchaSolved(timeout = 180000) {
 
         console.log("--------------------------------");
-        console.log("Please solve CAPTCHA manually...");
         console.log("Waiting for CAPTCHA verification...");
         console.log("--------------------------------");
 
@@ -443,7 +519,10 @@ class LoginPage {
         // Enter password
         await this.enterPassword(password);
 
-        // Wait for manual CAPTCHA verification
+        // Click "I'm not a robot" checkbox
+        await this.clickCaptchaCheckbox();
+
+        // Wait for CAPTCHA verification to complete
         await this.waitForCaptchaSolved(180000);
 
         // Automatically click Sign In after CAPTCHA
