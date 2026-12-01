@@ -3982,6 +3982,602 @@ after(async function () {
       // Clear the search.
       await dropOffDetail.searchOrderId("");
     });
+
+    it("TC_DROPOFF_016 - Verify View Bill PDF opens in a new tab with one retry",
+    async function () {
+        this.timeout(180000);
+
+        console.log(
+            "\n========== TC_DROPOFF_016 - VIEW BILL PDF =========="
+        );
+
+        const searchName = "JUDHISTIRBEHERA";
+
+        const searchBoxLocator = By.css(
+            "input[placeholder='Filter Anything']"
+        );
+
+        const queueTableLocator = By.css("#dropTable");
+
+        const documentModalLocator = By.css(
+            "div.modal-dialog.modal-xl"
+        );
+
+        const viewBillLocator = By.xpath(
+            "//button[contains(@ng-click,'viewBillPDF') and normalize-space()='View Bill']"
+        );
+
+        let originalWindow = null;
+        let pdfWindow = null;
+
+        // Wait for a new tab to appear after clicking View Bill.
+        async function waitForNewPdfTab(handlesBefore, timeout = 12000) {
+            try {
+                return await driver.wait(
+                    async () => {
+                        const currentHandles =
+                            await driver.getAllWindowHandles();
+
+                        const newHandle = currentHandles.find(
+                            handle => !handlesBefore.includes(handle)
+                        );
+
+                        return newHandle || false;
+                    },
+                    timeout,
+                    "PDF tab did not open."
+                );
+            } catch (error) {
+                return null;
+            }
+        }
+
+        try {
+            // Step 1: Wait for DropOff page loading.
+            await dropOffDetail.waitForLoadingToFinish(60000);
+
+            originalWindow = await driver.getWindowHandle();
+
+            // Step 2: Search customer name.
+            const searchBox = await driver.wait(
+                until.elementLocated(searchBoxLocator),
+                30000,
+                "Filter Anything search box was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(searchBox),
+                15000,
+                "Search box is not visible."
+            );
+
+            await searchBox.clear();
+            await searchBox.sendKeys(searchName);
+
+            await driver.wait(
+                async () => {
+                    const value = await searchBox.getAttribute("value");
+
+                    return value.trim().toUpperCase() === searchName;
+                },
+                10000,
+                "Customer name was not entered correctly."
+            );
+
+            console.log(`✓ Searched customer name: ${searchName}`);
+
+            // Step 3: Find matching documents ONLY in DropOff Queue.
+            const queueTable = await driver.wait(
+                until.elementLocated(queueTableLocator),
+                30000,
+                "DropOff Queue table was not found."
+            );
+
+            const matchingRows = await driver.wait(
+                async () => {
+                    const rows = await queueTable.findElements(
+                        By.css("tbody tr")
+                    );
+
+                    const matches = [];
+
+                    for (const row of rows) {
+                        if (!(await row.isDisplayed())) {
+                            continue;
+                        }
+
+                        const rowText = (
+                            await row.getText()
+                        ).toUpperCase();
+
+                        if (rowText.includes(searchName)) {
+                            matches.push(row);
+                        }
+                    }
+
+                    return matches.length > 0 ? matches : false;
+                },
+                30000,
+                `No ${searchName} document found in DropOff Queue.`
+            );
+
+            console.log(
+                `✓ ${matchingRows.length} matching document(s) found in DropOff Queue.`
+            );
+
+            // Step 4: Select the first matching row.
+            const firstRow = matchingRows[0];
+
+            console.log("\n========== FIRST MATCHING DOCUMENT ==========");
+            console.log(await firstRow.getText());
+
+            // Read Order ID.
+            const orderIdCell = await firstRow.findElement(
+                By.css("td.orderIdCol")
+            );
+
+            const orderId = (
+                await orderIdCell.getText()
+            ).trim();
+
+            // Read Doc ID.
+            const docIdLink = await firstRow.findElement(
+                By.xpath(
+                    ".//a[contains(@ng-click,'openDocumentPopup')]"
+                )
+            );
+
+            const docId = (
+                await docIdLink.getText()
+            ).trim();
+
+            expect(orderId).to.not.equal("");
+            expect(docId).to.not.equal("");
+
+            console.log(`✓ First matching Order ID: ${orderId}`);
+            console.log(`✓ First matching Doc ID: ${docId}`);
+
+            // Step 5: Click the first matching Doc ID.
+            await driver.executeScript(
+                "arguments[0].scrollIntoView({block:'center'});",
+                docIdLink
+            );
+
+            await driver.wait(
+                until.elementIsVisible(docIdLink),
+                15000,
+                "Doc ID link is not visible."
+            );
+
+            await docIdLink.click();
+
+            console.log(`✓ Clicked Doc ID: ${docId}`);
+
+            // Step 6: Wait for Document Details popup.
+            const documentModal = await driver.wait(
+                until.elementLocated(documentModalLocator),
+                30000,
+                "Document Details popup did not open."
+            );
+
+            await driver.wait(
+                async () => {
+                    const modalText = await documentModal.getText();
+                    return modalText.includes(docId);
+                },
+                15000,
+                `Document Details popup does not contain Doc ID ${docId}.`
+            );
+
+            console.log("✓ Document Details popup opened.");
+
+            // Step 7: Wait for View Bill button.
+            await driver.wait(
+                until.elementLocated(viewBillLocator),
+                30000,
+                "View Bill button was not found."
+            );
+
+            console.log("✓ View Bill button found.");
+
+            // Step 8: First attempt to open the PDF.
+            console.log("\nAttempt 1: Clicking View Bill...");
+
+            let handlesBefore = await driver.getAllWindowHandles();
+
+            let viewBillButton = await driver.findElement(
+                viewBillLocator
+            );
+
+            await driver.wait(
+                until.elementIsVisible(viewBillButton),
+                15000,
+                "View Bill button is not visible."
+            );
+
+            await driver.wait(
+                until.elementIsEnabled(viewBillButton),
+                15000,
+                "View Bill button is disabled."
+            );
+
+            await driver.executeScript(
+                "arguments[0].scrollIntoView({block:'center'});",
+                viewBillButton
+            );
+
+            await viewBillButton.click();
+
+            pdfWindow = await waitForNewPdfTab(
+                handlesBefore,
+                12000
+            );
+
+            // Step 9: Retry once if the first click did not open a tab.
+            if (!pdfWindow) {
+                console.log(
+                    "⚠ First click did not open the PDF tab."
+                );
+
+                console.log(
+                    "Waiting briefly before the second attempt..."
+                );
+
+                await driver.sleep(2000);
+
+                console.log(
+                    "\nAttempt 2: Clicking View Bill again..."
+                );
+
+                // Take a fresh window-handle snapshot.
+                handlesBefore = await driver.getAllWindowHandles();
+
+                // Re-find the button in case Angular refreshed the popup.
+                viewBillButton = await driver.wait(
+                    until.elementLocated(viewBillLocator),
+                    15000,
+                    "View Bill button was not available for retry."
+                );
+
+                await driver.wait(
+                    until.elementIsVisible(viewBillButton),
+                    10000,
+                    "View Bill button is not visible during retry."
+                );
+
+                await driver.wait(
+                    until.elementIsEnabled(viewBillButton),
+                    10000,
+                    "View Bill button is disabled during retry."
+                );
+
+                await viewBillButton.click();
+
+                pdfWindow = await waitForNewPdfTab(
+                    handlesBefore,
+                    20000
+                );
+            }
+
+            // Step 10: Fail only if both attempts failed.
+            expect(
+                pdfWindow,
+                "View Bill did not open a PDF tab after two attempts."
+            ).to.exist;
+
+            console.log("✓ PDF opened in a new browser tab.");
+
+            // Step 11: Switch to the PDF tab.
+            await driver.switchTo().window(pdfWindow);
+
+            await driver.wait(
+                async () => {
+                    const url = await driver.getCurrentUrl()
+                        .catch(() => "");
+
+                    return (
+                        url.startsWith("blob:") ||
+                        url.toLowerCase().includes(".pdf")
+                    );
+                },
+                30000,
+                "Bill PDF URL was not loaded in the new tab."
+            );
+
+            const pdfUrl = await driver.getCurrentUrl();
+
+            console.log("\n========== BILL PDF DETAILS ==========");
+            console.log(`Order ID: ${orderId}`);
+            console.log(`Doc ID: ${docId}`);
+            console.log(`PDF URL: ${pdfUrl}`);
+
+            expect(
+                pdfUrl.startsWith("blob:") ||
+                pdfUrl.toLowerCase().includes(".pdf")
+            ).to.equal(true);
+
+            console.log("✓ Bill PDF successfully opened.");
+            console.log(
+                `✓ TC_DROPOFF_016 PASSED for Order ${orderId}, Doc ID ${docId}.`
+            );
+
+        } finally {
+            // Step 12: Close only the PDF tab opened by this test.
+            const handles = await driver.getAllWindowHandles();
+
+            if (pdfWindow && handles.includes(pdfWindow)) {
+                await driver.switchTo().window(pdfWindow);
+                await driver.close();
+
+                console.log("✓ PDF tab closed.");
+            }
+
+            // Return to the original DropOff page.
+            const remainingHandles = await driver.getAllWindowHandles();
+
+            if (
+                originalWindow &&
+                remainingHandles.includes(originalWindow)
+            ) {
+                await driver.switchTo().window(originalWindow);
+            }
+
+            console.log("✓ Returned to DropOff page.");
+        }
+    }
+);
+
+it("TC_DROPOFF_017 - Verify Send Bill for the first matching document in DropOff Queue",
+  async function () {
+    this.timeout(300000);
+
+    console.log(
+      "\n========== TC_DROPOFF_017 - VERIFY SEND BILL =========="
+    );
+
+    const customerName = "JUDHISTIRBEHERA";
+
+    const searchBoxLocator = By.css(
+      "input[placeholder='Filter Anything']"
+    );
+
+    const queueRowsLocator = By.css(
+      "#dropTable tbody tr"
+    );
+
+    const docIdLinkLocator = By.css(
+      "a[ng-click*='openDocumentPopup']"
+    );
+
+    let selectedDocId = "";
+    let popupOpened = false;
+
+    try {
+      // Step 1: Wait for DropOff page.
+      await dropOffDetail.waitForLoadingToFinish(60000);
+
+      // Step 2: Search customer name.
+      const searchBox = await driver.wait(
+        until.elementLocated(searchBoxLocator),
+        30000,
+        "Filter Anything search box was not found."
+      );
+
+      await driver.wait(
+        until.elementIsVisible(searchBox),
+        15000
+      );
+
+      await searchBox.clear();
+      await searchBox.sendKeys(customerName);
+
+      await driver.wait(
+        async () => {
+          const value = await searchBox.getAttribute("value");
+
+          return (
+            value.trim().toUpperCase() === customerName
+          );
+        },
+        10000,
+        "Customer name was not entered correctly."
+      );
+
+      await dropOffDetail.waitForLoadingToFinish(60000);
+
+      console.log(
+        `✓ Searched customer: ${customerName}`
+      );
+
+      // Step 3: Find matching documents in DropOff Queue.
+      const matchingRows = await driver.wait(
+        async () => {
+          const rows = await driver.findElements(
+            queueRowsLocator
+          );
+
+          const matches = [];
+
+          for (const row of rows) {
+            try {
+              if (!(await row.isDisplayed())) {
+                continue;
+              }
+
+              const rowText = (
+                await row.getText()
+              ).toUpperCase();
+
+              if (rowText.includes(customerName)) {
+                matches.push(row);
+              }
+            } catch (error) {
+              // Ignore rows refreshed by Angular.
+            }
+          }
+
+          return matches.length > 0 ? matches : false;
+        },
+        30000,
+        `No ${customerName} document found in DropOff Queue.`
+      );
+
+      console.log(
+        `✓ Matching documents found: ${matchingRows.length}`
+      );
+
+      // Step 4: Select the first matching document.
+      const firstRow = matchingRows[0];
+
+      console.log(
+        "\n========== FIRST MATCHING DOCUMENT =========="
+      );
+
+      console.log(await firstRow.getText());
+
+      const docIdLink = await firstRow.findElement(
+        docIdLinkLocator
+      );
+
+      selectedDocId = (
+        await docIdLink.getText()
+      ).trim();
+
+      expect(selectedDocId).to.not.equal("");
+
+      console.log(
+        `✓ First matching Doc ID: ${selectedDocId}`
+      );
+
+      // Step 5: Open document popup.
+      await driver.executeScript(
+        "arguments[0].scrollIntoView({block:'center'});",
+        docIdLink
+      );
+
+      await dropOffDetail.waitForLoadingToFinish(60000);
+
+      // Prevent a previous test's modal from blocking this click.
+      const existingModals = await driver.findElements(
+        By.css("div.modal.in[role='dialog']")
+      );
+
+      for (const existingModal of existingModals) {
+        if (await existingModal.isDisplayed()) {
+          await dropOffDetail.closeDocumentPopup();
+        }
+      }
+
+      // Re-find the link after any modal cleanup.
+      const currentDocLink = await firstRow.findElement(
+        docIdLinkLocator
+      );
+
+      await currentDocLink.click();
+
+      console.log(
+        `✓ Clicked Doc ID: ${selectedDocId}`
+      );
+
+      // Wait for popup and verify its Doc ID.
+      await dropOffDetail.waitForDocumentPopup(
+        selectedDocId,
+        90000
+      );
+
+      popupOpened = true;
+
+      // Step 6: Send Bill.
+      // Wait for loading before clicking.
+      await dropOffDetail.waitForLoadingToFinish(90000);
+
+      await dropOffDetail.clickSendBill(90000);
+
+      console.log("Waiting for bill processing...");
+
+      // Step 7: First attempt to verify notification.
+      // If the notification is not shown, wait for loading to finish
+      // and click Send Bill once more, as requested.
+      let successMessage = null;
+
+      try {
+        successMessage =
+          await dropOffDetail.waitForBillSentSuccessfully(12000);
+      } catch (error) {
+        console.log(
+          "⚠ Success notification not displayed after first attempt."
+        );
+
+        console.log(
+          "Waiting for bill processing before retry..."
+        );
+
+        await dropOffDetail.waitForLoadingToFinish(90000);
+
+        // Check once more before retrying, in case the toast
+        // appeared while the loading overlay was disappearing.
+        try {
+          successMessage =
+            await dropOffDetail.waitForBillSentSuccessfully(5000);
+        } catch (notificationError) {
+          console.log(
+            "⚠ Notification still not displayed. Retrying Send Bill once."
+          );
+
+          await dropOffDetail.clickSendBill(90000);
+
+          successMessage =
+            await dropOffDetail.waitForBillSentSuccessfully(60000);
+        }
+      }
+
+      expect(successMessage).to.include(
+        "Bill sent successfully"
+      );
+
+      console.log(
+        `✓ Bill sent successfully for Doc ID: ${selectedDocId}`
+      );
+
+      // Step 8: Close popup.
+      await dropOffDetail.waitForLoadingToFinish(60000);
+
+      await dropOffDetail.closeDocumentPopup();
+
+      popupOpened = false;
+
+      // Step 9: Clear search.
+      const currentSearchBox = await driver.findElement(
+        searchBoxLocator
+      );
+
+      await currentSearchBox.clear();
+
+      console.log("✓ Search filter cleared.");
+
+      console.log(
+        `\n✓ TC_DROPOFF_017 PASSED for Doc ID: ${selectedDocId}`
+      );
+
+    } finally {
+      // Cleanup if the test fails.
+      if (popupOpened) {
+        try {
+          await dropOffDetail.waitForLoadingToFinish(30000);
+          await dropOffDetail.closeDocumentPopup();
+
+          console.log(
+            "✓ Cleanup: Document popup closed."
+          );
+        } catch (cleanupError) {
+          console.log(
+            `⚠ Cleanup could not close popup: ${cleanupError.message}`
+          );
+        }
+      }
+    }
+  }
+);
     
       
           // ============================================================

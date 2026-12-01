@@ -1294,8 +1294,7 @@ it("TC_DROPOFF_016 - Verify View Bill PDF opens in a new tab with one retry",
     }
 );
 
-it(
-  "TC_DROPOFF_017 - Verify Send Bill for the first matching document in DropOff Queue",
+it("TC_DROPOFF_017 - Verify Send Bill for the first matching document in DropOff Queue",
   async function () {
     this.timeout(300000);
 
@@ -1863,10 +1862,6 @@ it("TC_DROPOFF_013 - Verify document counts for 14-10-2026",
 //       }
 //   }
 // );
-
-
-
-
 
     
 });
