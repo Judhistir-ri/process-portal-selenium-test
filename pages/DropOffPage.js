@@ -26,12 +26,19 @@ class DropOffPage {
     // DropOff Queue
     // ==============================
 
+    // this.getOrderIdCell = (orderId) =>
+    //   By.xpath(
+    //     `//table[@id='dropTable']//tbody//tr` +
+    //       `[.//td[@title='${orderId}']]` +
+    //       `//td[@title='${orderId}']`,
+    //   );
+
     this.getOrderIdCell = (orderId) =>
-      By.xpath(
-        `//table[@id='dropTable']//tbody//tr` +
-          `[.//td[@title='${orderId}']]` +
-          `//td[@title='${orderId}']`,
-      );
+    By.xpath(
+        `//table[@id='dropTable']//tbody//tr[` +
+        `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
+        `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
+    );
 
     this.getOrderCheckbox = (orderId) =>
       By.xpath(
