@@ -5237,6 +5237,1602 @@ it("TC_DROPOFF_017 - Verify Send Bill for the first matching document in DropOff
       );
     }
     );
+
+    it("TC_PICKUP_011 - Verify Track Out Shipping Label Details", async function () {
+      this.timeout(180000);
+    
+      console.log("\n========== TC_PICKUP_011 ==========");
+    
+      const customerName = "JUDHISTIRBEHERA";
+    
+      const originalWindow = await driver.getWindowHandle();
+    
+      let trackingWindow = null;
+      let popupOpened = false;
+    
+      const popupLocator = By.css("div.modal.in");
+    
+      const trackOutLocator = By.css(
+          "div.modal.in a[title='test-track-out-1']"
+      );
+    
+      // Wait until the document popup is visible and its loading
+      // overlay has completely disappeared.
+      async function waitForPopupLoadingToFinish(timeout = 90000) {
+          console.log("⏳ Waiting for document popup loading to finish...");
+    
+          await driver.wait(async () => {
+              try {
+                  const popups = await driver.findElements(popupLocator);
+    
+                  for (const popup of popups) {
+                      if (await popup.isDisplayed().catch(() => false)) {
+                          return true;
+                      }
+                  }
+    
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Document popup is not visible.");
+    
+          await driver.wait(async () => {
+              try {
+                  // Check the loading overlay globally because it may
+                  // be outside the modal element.
+                  const loaders = await driver.findElements(
+                      By.css(".loading-spiner-holder.theme-loading-spiner-holder")
+                  );
+    
+                  for (const loader of loaders) {
+                      if (await loader.isDisplayed().catch(() => false)) {
+                          return false;
+                      }
+                  }
+    
+                  return true;
+              } catch (error) {
+                  return false;
+              }
+          }, timeout, "Document popup loading overlay did not disappear.");
+    
+          console.log("✓ Document popup loading completed.");
+      }
+    
+      // Close the document popup without depending on a
+      // PickupDetail.closeDocumentPopup() method.
+      async function closeDocumentPopup() {
+          console.log("⏳ Closing document popup...");
+    
+          const closeLocators = [
+              By.css("div.modal.in .modal-header i.fa-times"),
+              By.css("div.modal.in .modal-header .fa-times"),
+              By.css("div.modal.in button[ng-click='cancel()']"),
+              By.css("div.modal.in button.close"),
+              By.css("div.modal.in .modal-header button")
+          ];
+    
+          let popupClosed = false;
+    
+          for (const locator of closeLocators) {
+              const buttons = await driver.findElements(locator);
+    
+              for (const button of buttons) {
+                  if (await button.isDisplayed().catch(() => false)) {
+                      try {
+                          await button.click();
+                          popupClosed = true;
+                          break;
+                      } catch (error) {
+                          console.log(
+                              "⚠ Could not click this popup close button. Trying another selector."
+                          );
+                      }
+                  }
+              }
+    
+              if (popupClosed) {
+                  break;
+              }
+          }
+    
+          if (!popupClosed) {
+              throw new Error(
+                  "Could not find a working close button for the document popup."
+              );
+          }
+    
+          await driver.wait(async () => {
+              try {
+                  const popups = await driver.findElements(popupLocator);
+    
+                  for (const popup of popups) {
+                      if (await popup.isDisplayed().catch(() => false)) {
+                          return false;
+                      }
+                  }
+    
+                  return true;
+              } catch (error) {
+                  return true;
+              }
+          }, 15000, "Document popup did not close.");
+    
+          console.log("✓ Document popup closed successfully.");
+      }
+    
+      try {
+          // ==========================================
+          // STEP 1: OPEN PICKUP PAGE
+          // ==========================================
+    
+          await pickupPage.open();
+    
+          console.log("✓ Pickup page loaded successfully.");
+    
+          // ==========================================
+          // STEP 2: WAIT FOR PICKUP QUEUE DATA
+          // ==========================================
+    
+          await pickupPage.waitForPickupDataReady();
+    
+          console.log("✓ Pickup Queue data loaded successfully.");
+    
+          // ==========================================
+          // STEP 3: SEARCH CUSTOMER
+          // ==========================================
+    
+          await pickupPage.searchPickupCustomer(customerName);
+    
+          console.log(`✓ Searched customer: ${customerName}`);
+    
+          // ==========================================
+          // STEP 4: CLICK FIRST DOC ID
+          // ==========================================
+    
+          const docId = await pickupPage.clickFirstPickupDocId();
+    
+          expect(
+              docId,
+              "Pickup Doc ID should be available."
+          ).to.not.equal("");
+    
+          console.log(`✓ Clicked Pickup Doc ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 5: WAIT FOR DOCUMENT POPUP
+          // ==========================================
+    
+          await driver.wait(
+              until.elementLocated(popupLocator),
+              30000,
+              "Document popup did not open."
+          );
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return true;
+                  }
+              }
+    
+              return false;
+          }, 15000, "Document popup is not visible.");
+    
+          popupOpened = true;
+    
+          console.log(`✓ Document popup opened for Doc ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 6: WAIT FOR POPUP LOADING
+          // ==========================================
+    
+          await waitForPopupLoadingToFinish(90000);
+    
+          // ==========================================
+          // STEP 7: FIND TRACK OUT SHIPPING LABEL
+          // ==========================================
+    
+          await driver.wait(async () => {
+              try {
+                  const links = await driver.findElements(trackOutLocator);
+    
+                  for (const link of links) {
+                      if (await link.isDisplayed().catch(() => false)) {
+                          return true;
+                      }
+                  }
+    
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Track Out shipping label was not found.");
+    
+          // Re-find the link after the popup finishes rendering.
+          let trackOutLink = await driver.wait(
+              until.elementLocated(trackOutLocator),
+              15000,
+              "Track Out link was not located."
+          );
+    
+          await driver.wait(
+              until.elementIsVisible(trackOutLink),
+              10000,
+              "Track Out link is not visible."
+          );
+    
+          const trackingId = (await trackOutLink.getText()).trim();
+    
+          expect(
+              trackingId,
+              "Track Out tracking ID should not be empty."
+          ).to.not.equal("");
+    
+          console.log(`✓ Track Out Tracking ID: ${trackingId}`);
+    
+          // ==========================================
+          // STEP 8: SCROLL TO TRACK OUT LINK
+          // ==========================================
+    
+          await driver.executeScript(
+              "arguments[0].scrollIntoView({block: 'center'});",
+              trackOutLink
+          );
+    
+          // ==========================================
+          // STEP 9: WAIT FOR LOADING OVERLAY AGAIN
+          // ==========================================
+    
+          await waitForPopupLoadingToFinish(30000);
+    
+          // Re-find the link because Angular may refresh the DOM.
+          trackOutLink = await driver.wait(
+              until.elementLocated(trackOutLocator),
+              15000,
+              "Track Out link disappeared after loading."
+          );
+    
+          await driver.wait(
+              until.elementIsVisible(trackOutLink),
+              10000
+          );
+    
+          // Make sure another element is not covering the link.
+          await driver.wait(async () => {
+              try {
+                  return await driver.executeScript((element) => {
+                      const rect = element.getBoundingClientRect();
+    
+                      const centerX = rect.left + rect.width / 2;
+                      const centerY = rect.top + rect.height / 2;
+    
+                      const topElement = document.elementFromPoint(
+                          centerX,
+                          centerY
+                      );
+    
+                      return (
+                          topElement === element ||
+                          element.contains(topElement)
+                      );
+                  }, trackOutLink);
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Track Out link is still covered by a loading overlay.");
+    
+          // ==========================================
+          // STEP 10: CLICK TRACK OUT LINK
+          // ==========================================
+    
+          const handlesBefore = await driver.getAllWindowHandles();
+    
+          await trackOutLink.click();
+    
+          console.log("✓ Clicked Track Out shipping label.");
+    
+          // ==========================================
+          // STEP 11: WAIT FOR NEW TRACKING TAB
+          // ==========================================
+    
+          await driver.wait(async () => {
+              const handles = await driver.getAllWindowHandles();
+    
+              return handles.some(
+                  handle => !handlesBefore.includes(handle)
+              );
+          }, 30000, "Track Out tracking tab did not open.");
+    
+          const handlesAfter = await driver.getAllWindowHandles();
+    
+          trackingWindow = handlesAfter.find(
+              handle => !handlesBefore.includes(handle)
+          );
+    
+          expect(
+              trackingWindow,
+              "New tracking window should be available."
+          ).to.exist;
+    
+          await driver.switchTo().window(trackingWindow);
+    
+          console.log("✓ Switched to Track Out tracking tab.");
+    
+          // ==========================================
+          // STEP 12: VERIFY TRACKING PAGE
+          // ==========================================
+    
+          await driver.wait(async () => {
+              try {
+                  const url = await driver.getCurrentUrl();
+    
+                  const body = await driver
+                      .findElement(By.tagName("body"))
+                      .getText();
+    
+                  return (
+                      url !== "about:blank" &&
+                      body.trim().length > 0
+                  );
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Tracking page did not load.");
+    
+          const trackingUrl = await driver.getCurrentUrl();
+    
+          const trackingDetails = await driver
+              .findElement(By.tagName("body"))
+              .getText();
+    
+          console.log("----------------------------------------");
+          console.log("Track Out Tracking ID:", trackingId);
+          console.log("Tracking URL:", trackingUrl);
+          console.log("Tracking Details:");
+          console.log(trackingDetails);
+          console.log("----------------------------------------");
+    
+          expect(
+              trackingUrl,
+              "Tracking URL should not be blank."
+          ).to.not.equal("about:blank");
+    
+          expect(
+              trackingDetails.trim(),
+              "Tracking page should contain details."
+          ).to.not.equal("");
+    
+          console.log("✓ Track Out tracking page verified successfully.");
+    
+      } finally {
+          // ==========================================
+          // STEP 13: CLOSE TRACKING TAB
+          // ==========================================
+    
+          try {
+              const currentHandles = await driver.getAllWindowHandles();
+    
+              if (
+                  trackingWindow &&
+                  currentHandles.includes(trackingWindow)
+              ) {
+                  await driver.switchTo().window(trackingWindow);
+                  await driver.close();
+    
+                  console.log("✓ Tracking tab closed.");
+              }
+          } catch (error) {
+              console.log(
+                  "⚠ Tracking tab cleanup issue:",
+                  error.message
+              );
+          }
+    
+          // ==========================================
+          // STEP 14: RETURN TO ORIGINAL WINDOW
+          // ==========================================
+    
+          try {
+              const remainingHandles = await driver.getAllWindowHandles();
+    
+              if (remainingHandles.includes(originalWindow)) {
+                  await driver.switchTo().window(originalWindow);
+                  console.log("✓ Returned to original Pickup page.");
+              }
+          } catch (error) {
+              console.log(
+                  "⚠ Could not return to original window:",
+                  error.message
+              );
+          }
+    
+          // ==========================================
+          // STEP 15: CLOSE DOCUMENT POPUP
+          // ==========================================
+    
+          if (popupOpened) {
+              try {
+                  await closeDocumentPopup();
+              } catch (error) {
+                  console.log(
+                      "⚠ Document popup cleanup issue:",
+                      error.message
+                  );
+              }
+          }
+    
+          console.log("========== TC_PICKUP_011 FINISHED ==========\n");
+      }
+    });
+    
+    it("TC_PICKUP_012 - Verify Track In Shipping Label Details", async function () {
+      this.timeout(180000);
+    
+      console.log("\n========== TC_PICKUP_012 ==========");
+    
+      const customerName = "JUDHISTIRBEHERA";
+    
+      const originalWindow = await driver.getWindowHandle();
+    
+      let trackingWindow = null;
+      let popupOpened = false;
+    
+      const popupLocator = By.css("div.modal.in");
+    
+      const trackInLocator = By.css(
+          "div.modal.in a[title*='test-track-in-1']"
+      );
+    
+      // ==========================================
+      // HELPER 1: WAIT FOR POPUP LOADING
+      // ==========================================
+    
+      async function waitForPopupLoadingToFinish(timeout = 90000) {
+          console.log("⏳ Waiting for document popup loading...");
+    
+          // First, verify that the popup is visible.
+          await driver.wait(async () => {
+              try {
+                  const popups = await driver.findElements(popupLocator);
+    
+                  for (const popup of popups) {
+                      if (await popup.isDisplayed().catch(() => false)) {
+                          return true;
+                      }
+                  }
+    
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Document popup is not visible.");
+    
+          // Wait for the application loading overlay to disappear.
+          await driver.wait(async () => {
+              try {
+                  const loaders = await driver.findElements(
+                      By.css(".loading-spiner-holder.theme-loading-spiner-holder")
+                  );
+    
+                  for (const loader of loaders) {
+                      if (await loader.isDisplayed().catch(() => false)) {
+                          return false;
+                      }
+                  }
+    
+                  return true;
+              } catch (error) {
+                  return false;
+              }
+          }, timeout, "Document popup loading overlay did not disappear.");
+    
+          console.log("✓ Document popup loading completed.");
+      }
+    
+      // ==========================================
+      // HELPER 2: CLOSE DOCUMENT POPUP
+      // ==========================================
+    
+      async function closeDocumentPopup() {
+          console.log("⏳ Closing document popup...");
+    
+          const closeLocators = [
+              By.css("div.modal.in .modal-header i.fa-times"),
+              By.css("div.modal.in .modal-header .fa-times"),
+              By.css("div.modal.in button[ng-click='cancel()']"),
+              By.css("div.modal.in button.close")
+          ];
+    
+          let popupClosed = false;
+    
+          for (const locator of closeLocators) {
+              const buttons = await driver.findElements(locator);
+    
+              for (const button of buttons) {
+                  if (await button.isDisplayed().catch(() => false)) {
+                      try {
+                          await button.click();
+                          popupClosed = true;
+                          break;
+                      } catch (error) {
+                          console.log(
+                              "⚠ Could not click this close button. Trying another selector."
+                          );
+                      }
+                  }
+              }
+    
+              if (popupClosed) {
+                  break;
+              }
+          }
+    
+          if (!popupClosed) {
+              throw new Error(
+                  "Could not find a working close button for the document popup."
+              );
+          }
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return false;
+                  }
+              }
+    
+              return true;
+          }, 15000, "Document popup did not close.");
+    
+          console.log("✓ Document popup closed successfully.");
+      }
+    
+      try {
+          // ==========================================
+          // STEP 1: OPEN PICKUP PAGE
+          // ==========================================
+    
+          await pickupPage.open();
+    
+          await pickupPage.waitForPickupDataReady();
+    
+          console.log("✓ Pickup page loaded successfully.");
+    
+          // ==========================================
+          // STEP 2: SEARCH CUSTOMER
+          // ==========================================
+    
+          await pickupPage.searchPickupCustomer(customerName);
+    
+          console.log(`✓ Searched customer: ${customerName}`);
+    
+          // ==========================================
+          // STEP 3: CLICK FIRST DOC ID
+          // ==========================================
+    
+          const docId = await pickupPage.clickFirstPickupDocId();
+    
+          expect(
+              docId,
+              "Pickup Doc ID should be available."
+          ).to.not.equal("");
+    
+          console.log(`✓ Selected Pickup Doc ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 4: WAIT FOR DOCUMENT POPUP
+          // ==========================================
+    
+          await driver.wait(
+              until.elementLocated(popupLocator),
+              30000,
+              "Document popup did not open."
+          );
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return true;
+                  }
+              }
+    
+              return false;
+          }, 15000, "Document popup is not visible.");
+    
+          popupOpened = true;
+    
+          console.log(`✓ Document popup opened for Doc ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 5: WAIT FOR POPUP LOADING
+          // ==========================================
+    
+          await waitForPopupLoadingToFinish(90000);
+    
+          // ==========================================
+          // STEP 6: FIND TRACK IN SHIPPING LABEL
+          // ==========================================
+    
+          await driver.wait(async () => {
+              try {
+                  const links = await driver.findElements(trackInLocator);
+    
+                  for (const link of links) {
+                      if (await link.isDisplayed().catch(() => false)) {
+                          return true;
+                      }
+                  }
+    
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Track In shipping label was not found.");
+    
+          // Re-find the element after Angular finishes rendering.
+          let trackInLink = await driver.wait(
+              until.elementLocated(trackInLocator),
+              15000,
+              "Track In link was not located."
+          );
+    
+          await driver.wait(
+              until.elementIsVisible(trackInLink),
+              10000,
+              "Track In link is not visible."
+          );
+    
+          // Read the tracking ID.
+          const trackingId = (await trackInLink.getText()).trim();
+    
+          expect(
+              trackingId,
+              "Track In tracking ID should not be empty."
+          ).to.not.equal("");
+    
+          console.log(`✓ Track In Tracking ID: ${trackingId}`);
+    
+          // ==========================================
+          // STEP 7: SCROLL TO TRACK IN LINK
+          // ==========================================
+    
+          await driver.executeScript(
+              "arguments[0].scrollIntoView({block: 'center'});",
+              trackInLink
+          );
+    
+          // Wait again in case scrolling triggers loading.
+          await waitForPopupLoadingToFinish(30000);
+    
+          // Re-find the link because Angular may refresh the DOM.
+          trackInLink = await driver.wait(
+              until.elementLocated(trackInLocator),
+              15000,
+              "Track In link disappeared after loading."
+          );
+    
+          await driver.wait(
+              until.elementIsVisible(trackInLink),
+              10000
+          );
+    
+          // ==========================================
+          // STEP 8: VERIFY LINK IS NOT COVERED
+          // ==========================================
+    
+          await driver.wait(async () => {
+              try {
+                  return await driver.executeScript((element) => {
+                      const rect = element.getBoundingClientRect();
+    
+                      if (rect.width === 0 || rect.height === 0) {
+                          return false;
+                      }
+    
+                      const centerX = rect.left + rect.width / 2;
+                      const centerY = rect.top + rect.height / 2;
+    
+                      const topElement = document.elementFromPoint(
+                          centerX,
+                          centerY
+                      );
+    
+                      return (
+                          topElement === element ||
+                          element.contains(topElement)
+                      );
+                  }, trackInLink);
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Track In link is still covered by a loading overlay.");
+    
+          // ==========================================
+          // STEP 9: CLICK TRACK IN LINK
+          // ==========================================
+    
+          const handlesBefore = await driver.getAllWindowHandles();
+    
+          await trackInLink.click();
+    
+          console.log("✓ Clicked Track In shipping label.");
+    
+          // ==========================================
+          // STEP 10: WAIT FOR NEW TRACKING TAB
+          // ==========================================
+    
+          await driver.wait(async () => {
+              const handles = await driver.getAllWindowHandles();
+    
+              return handles.some(
+                  handle => !handlesBefore.includes(handle)
+              );
+          }, 30000, "Track In tracking tab did not open.");
+    
+          const handlesAfter = await driver.getAllWindowHandles();
+    
+          trackingWindow = handlesAfter.find(
+              handle => !handlesBefore.includes(handle)
+          );
+    
+          expect(
+              trackingWindow,
+              "New Track In tracking window should exist."
+          ).to.exist;
+    
+          await driver.switchTo().window(trackingWindow);
+    
+          console.log("✓ Switched to Track In tracking tab.");
+    
+          // ==========================================
+          // STEP 11: WAIT FOR TRACKING PAGE
+          // ==========================================
+    
+          await driver.wait(async () => {
+              try {
+                  const url = await driver.getCurrentUrl();
+    
+                  const body = await driver
+                      .findElement(By.tagName("body"))
+                      .getText();
+    
+                  return (
+                      url !== "about:blank" &&
+                      body.trim().length > 0
+                  );
+              } catch (error) {
+                  return false;
+              }
+          }, 30000, "Track In tracking page did not load.");
+    
+          // ==========================================
+          // STEP 12: VERIFY TRACKING DETAILS
+          // ==========================================
+    
+          const trackingUrl = await driver.getCurrentUrl();
+    
+          const trackingDetails = await driver
+              .findElement(By.tagName("body"))
+              .getText();
+    
+          console.log("----------------------------------------");
+          console.log("Track In Tracking ID:", trackingId);
+          console.log("Tracking URL:", trackingUrl);
+          console.log("Tracking Details:");
+          console.log(trackingDetails);
+          console.log("----------------------------------------");
+    
+          expect(
+              trackingUrl,
+              "Tracking URL should not be blank."
+          ).to.not.equal("about:blank");
+    
+          expect(
+              trackingDetails.trim(),
+              "Tracking page should contain readable details."
+          ).to.not.equal("");
+    
+          console.log("✓ Track In tracking page verified successfully.");
+    
+      } finally {
+          // ==========================================
+          // STEP 13: CLOSE TRACKING TAB
+          // ==========================================
+    
+          try {
+              const currentHandles = await driver.getAllWindowHandles();
+    
+              if (
+                  trackingWindow &&
+                  currentHandles.includes(trackingWindow)
+              ) {
+                  await driver.switchTo().window(trackingWindow);
+                  await driver.close();
+    
+                  console.log("✓ Track In tracking tab closed.");
+              }
+          } catch (error) {
+              console.log(
+                  "⚠ Tracking tab cleanup issue:",
+                  error.message
+              );
+          }
+    
+          // ==========================================
+          // STEP 14: RETURN TO ORIGINAL WINDOW
+          // ==========================================
+    
+          try {
+              const remainingHandles = await driver.getAllWindowHandles();
+    
+              if (remainingHandles.includes(originalWindow)) {
+                  await driver.switchTo().window(originalWindow);
+    
+                  console.log("✓ Returned to original Pickup page.");
+              }
+          } catch (error) {
+              console.log(
+                  "⚠ Could not return to original window:",
+                  error.message
+              );
+          }
+    
+          // ==========================================
+          // STEP 15: CLOSE DOCUMENT POPUP
+          // ==========================================
+    
+          if (popupOpened) {
+              try {
+                  await closeDocumentPopup();
+              } catch (error) {
+                  console.log(
+                      "⚠ Document popup cleanup issue:",
+                      error.message
+                  );
+              }
+          }
+    
+          console.log("========== TC_PICKUP_012 FINISHED ==========\n");
+      }
+    });
+    
+    it("TC_PICKUP_013 - Verify Document Processing Timeline and Progress", async function () {
+      this.timeout(180000);
+    
+      console.log("\n========== TC_PICKUP_013 ==========");
+    
+      const customerName = "JUDHISTIRBEHERA";
+      const popupLocator = By.css("div.modal.in");
+    
+      let popupOpened = false;
+    
+      // ==========================================
+      // HELPER: WAIT FOR POPUP LOADING
+      // ==========================================
+    
+      async function waitForPopupLoadingToFinish(timeout = 90000) {
+          await driver.wait(async () => {
+              const loaders = await driver.findElements(
+                  By.css(
+                      "div.modal.in .loading-spiner-holder.theme-loading-spiner-holder"
+                  )
+              );
+    
+              for (const loader of loaders) {
+                  if (await loader.isDisplayed().catch(() => false)) {
+                      return false;
+                  }
+              }
+    
+              return true;
+          }, timeout, "Document popup loading did not finish.");
+      }
+    
+      // ==========================================
+      // HELPER: CLOSE DOCUMENT POPUP
+      // ==========================================
+    
+      async function closeDocumentPopup() {
+          const closeLocators = [
+              By.css("div.modal.in .modal-header i.fa-times"),
+              By.css("div.modal.in .modal-header .fa-times"),
+              By.css("div.modal.in button[ng-click='cancel()']"),
+              By.css("div.modal.in button.close"),
+              By.css("div.modal.in .modal-header button")
+          ];
+    
+          let closed = false;
+    
+          for (const locator of closeLocators) {
+              const buttons = await driver.findElements(locator);
+    
+              for (const button of buttons) {
+                  if (await button.isDisplayed().catch(() => false)) {
+                      try {
+                          await button.click();
+                          closed = true;
+                          break;
+                      } catch (error) {
+                          // Try another close selector.
+                      }
+                  }
+              }
+    
+              if (closed) break;
+          }
+    
+          if (!closed) {
+              throw new Error("Could not close document popup.");
+          }
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return false;
+                  }
+              }
+    
+              return true;
+          }, 15000, "Document popup did not close.");
+    
+          console.log("✓ Document popup closed.");
+      }
+    
+      try {
+          // ==========================================
+          // STEP 1: OPEN PICKUP PAGE
+          // ==========================================
+    
+          await pickupPage.open();
+          await pickupPage.waitForPickupDataReady();
+    
+          console.log("✓ Pickup page loaded.");
+    
+          // ==========================================
+          // STEP 2: SEARCH CUSTOMER
+          // ==========================================
+    
+          await pickupPage.searchPickupCustomer(customerName);
+    
+          console.log(`✓ Customer searched: ${customerName}`);
+    
+          // ==========================================
+          // STEP 3: CLICK FIRST DOCUMENT ID
+          // ==========================================
+    
+          const docId = await pickupPage.clickFirstPickupDocId();
+    
+          expect(docId, "Document ID should be available.")
+              .to.not.equal("");
+    
+          console.log(`✓ Document ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 4: WAIT FOR DOCUMENT POPUP
+          // ==========================================
+    
+          const popup = await driver.wait(
+              until.elementLocated(popupLocator),
+              30000,
+              "Document popup did not open."
+          );
+    
+          await driver.wait(
+              until.elementIsVisible(popup),
+              15000
+          );
+    
+          popupOpened = true;
+    
+          await waitForPopupLoadingToFinish();
+    
+          console.log("✓ Document popup opened.");
+    
+          // ==========================================
+          // STEP 5: READ COMPLETE TRACKER TIMELINE
+          // ==========================================
+    
+          const timeline = await driver.wait(async () => {
+              return await driver.executeScript(() => {
+                  const tracker = document.querySelector(
+                      "div.modal.in .trackerWrapper"
+                  );
+    
+                  if (!tracker) return null;
+    
+                  const allSteps = Array.from(
+                      tracker.querySelectorAll("li")
+                  );
+    
+                  if (allSteps.length === 0) return null;
+    
+                  const result = allSteps.map((step, index) => {
+                      const nameElement = step.querySelector(
+                          ".info.stopNames"
+                      );
+    
+                      const name = nameElement
+                          ? nameElement.innerText.trim()
+                          : "";
+    
+                      const normalizedName = name.toUpperCase();
+    
+                      // Read the actual tracker step circle.
+                      const circle = step.querySelector(".circle");
+    
+                      const circleClasses = circle
+                          ? Array.from(circle.classList)
+                          : [];
+    
+                      // Read the tracker step classes.
+                      const stepClasses = Array.from(step.classList);
+    
+                      /*
+                       * green   = completed step
+                       * green50 = partially reached step
+                       *
+                       * A partially green line must not be counted
+                       * as a completed step.
+                       */
+                      const isCompleted =
+                        step.classList.contains("green") ||
+                        step.classList.contains("green100");
+    
+                      // Get dates displayed under this stop.
+                      const dateElements = Array.from(
+                          step.querySelectorAll(
+                              ".row .col-md-6 span"
+                          )
+                      );
+    
+                      const dates = dateElements
+                          .map(element => element.innerText.trim())
+                          .filter(date => date && date !== "\u00a0");
+    
+                      return {
+                          position: index + 1,
+                          name,
+                          normalizedName,
+                          stepClasses,
+                          circleClasses,
+                          isCompleted,
+                          dates
+                      };
+                  }).filter(step => step.name);
+    
+                  return result.length > 0 ? result : null;
+              });
+          }, 30000, "Could not read processing timeline.");
+    
+          expect(timeline).to.not.equal(null);
+    
+          // ==========================================
+          // STEP 6: IDENTIFY NEW AND CUSTOMER
+          // ==========================================
+    
+          const newIndex = timeline.findIndex(
+              step => step.normalizedName === "NEW"
+          );
+    
+          const customerIndex = timeline.findIndex(
+              step => step.normalizedName === "CUSTOMER"
+          );
+    
+          expect(
+              newIndex,
+              "New starting step was not found."
+          ).to.be.at.least(0);
+    
+          expect(
+              customerIndex,
+              "Customer final step was not found."
+          ).to.be.greaterThan(newIndex);
+    
+          // Include New, intermediate steps and Customer.
+          const orderedTimeline = timeline.slice(
+              newIndex,
+              customerIndex + 1
+          );
+    
+          // ==========================================
+          // STEP 7: CALCULATE PROCESSING PROGRESS
+          // ==========================================
+    
+          const newStep = orderedTimeline[0];
+    
+          const customerStep =
+              orderedTimeline[orderedTimeline.length - 1];
+    
+          const intermediateSteps = orderedTimeline.slice(1, -1);
+    
+          const completedSteps = intermediateSteps.filter(
+              step => step.isCompleted
+          );
+    
+          const pendingSteps = intermediateSteps.filter(
+              step => !step.isCompleted
+          );
+    
+          const totalIntermediateSteps = intermediateSteps.length;
+          const completedCount = completedSteps.length;
+          const pendingCount = pendingSteps.length;
+    
+          const progressPercentage =
+          totalIntermediateSteps > 0
+              ? Number(
+                  (
+                      (completedCount / totalIntermediateSteps) * 100
+                  ).toFixed(2)
+              )
+              : 0;
+    
+          // New step's first date is the processing start date.
+          const processingStartDate =
+              newStep.dates.length > 0
+                  ? newStep.dates[0]
+                  : "Not Available";
+    
+          // Find the latest date from the fully completed stops.
+          const latestCompletedDate =
+              completedSteps.length > 0
+                  ? completedSteps[completedSteps.length - 1].dates.slice(-1)[0]
+                      || "Not Available"
+                  : "No completed intermediate stop";
+    
+          const customerReceived = customerStep.isCompleted;
+    
+          // ==========================================
+          // STEP 8: PRINT FULL TIMELINE
+          // ==========================================
+    
+          console.log("\n========== DOCUMENT PROCESSING TIMELINE ==========");
+    
+          console.log(`Document ID: ${docId}`);
+    
+          orderedTimeline.forEach((step, index) => {
+              console.log("\n----------------------------------------");
+    
+              console.log(`${index + 1}. ${step.name}`);
+    
+              if (step.normalizedName === "NEW") {
+                  console.log("Status: Processing Started");
+              } else if (step.normalizedName === "CUSTOMER") {
+                  console.log(
+                      `Status: ${customerReceived ? "Received / Completed" : "Pending"}`
+                  );
+              } else {
+                  console.log(
+                      `Status: ${step.isCompleted ? "Completed" : "Not Completed"}`
+                  );
+              }
+    
+              if (step.dates.length > 0) {
+                  step.dates.forEach((date, dateIndex) => {
+                      console.log(`Date ${dateIndex + 1}: ${date}`);
+                  });
+              } else {
+                  console.log("Date: Not Available");
+              }
+    
+              console.log(
+                  `Tracker Class: ${step.stepClasses.join(", ") || "None"}`
+              );
+    
+              console.log(
+                  `Circle Class: ${step.circleClasses.join(", ") || "None"}`
+              );
+          });
+    
+          // ==========================================
+          // STEP 9: PRINT SUMMARY
+          // ==========================================
+    
+          console.log("\n========== PROCESSING SUMMARY ==========");
+    
+          console.log(`Document ID              : ${docId}`);
+          console.log(`Processing Started       : ${processingStartDate}`);
+          console.log(`Total Intermediate Stops : ${totalIntermediateSteps}`);
+          console.log(`Completed Stops          : ${completedCount}`);
+          console.log(`Pending Stops            : ${pendingCount}`);
+          console.log(`Progress                 : ${progressPercentage}%`);
+          console.log(`Latest Completed Date    : ${latestCompletedDate}`);
+          console.log(
+              `Customer Received        : ${customerReceived ? "Yes" : "No"}`
+          );
+    
+          console.log("========================================");
+    
+          // ==========================================
+          // STEP 10: VALIDATE RESULTS
+          // ==========================================
+    
+          expect(completedCount + pendingCount)
+              .to.equal(totalIntermediateSteps);
+    
+          expect(progressPercentage)
+              .to.be.at.least(0);
+    
+          expect(progressPercentage)
+              .to.be.at.most(100);
+    
+          console.log(
+              "\n✓ TC_PICKUP_013 PASSED: Document processing timeline verified."
+          );
+    
+      } finally {
+          // ==========================================
+          // STEP 11: CLOSE DOCUMENT POPUP
+          // ==========================================
+    
+          if (popupOpened) {
+              try {
+                  await closeDocumentPopup();
+              } catch (error) {
+                  console.log(
+                      "⚠ Popup cleanup issue:",
+                      error.message
+                  );
+              }
+          }
+    
+          console.log("========== TC_PICKUP_013 FINISHED ==========\n");
+      }
+    });
+    
+    it("TC_PICKUP_014 - Verify Track In and Track Out Shipping Label Downloads", async function () {
+      this.timeout(240000);
+    
+      console.log("\n========== TC_PICKUP_014 ==========");
+    
+      const customerName = "JUDHISTIRBEHERA";
+      const popupLocator = By.css("div.modal.in");
+    
+      let popupOpened = false;
+    
+      // ------------------------------------------------
+      // HELPER 1: WAIT FOR POPUP AND LOADING TO FINISH
+      // ------------------------------------------------
+    
+      async function waitForPopupLoadingToFinish(timeout = 90000) {
+          console.log("⏳ Waiting for document popup...");
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return true;
+                  }
+              }
+    
+              return false;
+          }, 30000, "Document popup did not open.");
+    
+          await driver.wait(async () => {
+              const loaders = await driver.findElements(
+                  By.css(".loading-spiner-holder.theme-loading-spiner-holder")
+              );
+    
+              for (const loader of loaders) {
+                  if (await loader.isDisplayed().catch(() => false)) {
+                      return false;
+                  }
+              }
+    
+              return true;
+          }, timeout, "Document popup loading did not finish.");
+    
+          console.log("✓ Document popup loading completed.");
+      }
+    
+      // ------------------------------------------------
+      // HELPER 2: CLOSE DOCUMENT POPUP
+      // ------------------------------------------------
+    
+      async function closeDocumentPopup() {
+          const closeLocators = [
+              By.css("div.modal.in .modal-header i.fa-times"),
+              By.css("div.modal.in .modal-header .fa-times"),
+              By.css("div.modal.in button[ng-click='cancel()']"),
+              By.css("div.modal.in button.close"),
+              By.css("div.modal.in .modal-header button")
+          ];
+    
+          let closed = false;
+    
+          for (const locator of closeLocators) {
+              const buttons = await driver.findElements(locator);
+    
+              for (const button of buttons) {
+                  if (await button.isDisplayed().catch(() => false)) {
+                      try {
+                          await button.click();
+                          closed = true;
+                          break;
+                      } catch (error) {
+                          // Try the next close selector.
+                      }
+                  }
+              }
+    
+              if (closed) break;
+          }
+    
+          if (!closed) {
+              throw new Error("Could not close the document popup.");
+          }
+    
+          await driver.wait(async () => {
+              const popups = await driver.findElements(popupLocator);
+    
+              for (const popup of popups) {
+                  if (await popup.isDisplayed().catch(() => false)) {
+                      return false;
+                  }
+              }
+    
+              return true;
+          }, 15000, "Document popup did not close.");
+    
+          console.log("✓ Document popup closed successfully.");
+      }
+    
+      // ------------------------------------------------
+      // HELPER 3: GET DOWNLOAD DIRECTORY FILES
+      // ------------------------------------------------
+    
+      function getExistingFiles(downloadDir) {
+          if (!fs.existsSync(downloadDir)) {
+              throw new Error(`Download folder not found: ${downloadDir}`);
+          }
+    
+          return new Set(
+              fs.readdirSync(downloadDir).filter(file => {
+                  return fs.statSync(path.join(downloadDir, file)).isFile();
+              })
+          );
+      }
+    
+      // ------------------------------------------------
+      // HELPER 4: WAIT FOR DOWNLOADED FILE
+      // ------------------------------------------------
+    
+      async function waitForDownloadedFile(
+          downloadDir,
+          filesBefore,
+          timeout = 30000
+      ) {
+          let downloadedFile = null;
+    
+          await driver.wait(async () => {
+              const filesAfter = fs.readdirSync(downloadDir);
+    
+              const newFiles = filesAfter.filter(file => {
+                  const filePath = path.join(downloadDir, file);
+    
+                  return (
+                      !filesBefore.has(file) &&
+                      fs.existsSync(filePath) &&
+                      fs.statSync(filePath).isFile() &&
+                      !file.endsWith(".crdownload") &&
+                      !file.endsWith(".tmp")
+                  );
+              });
+    
+              const downloadInProgress = filesAfter.some(file =>
+                  file.endsWith(".crdownload")
+              );
+    
+              const completedFile = newFiles.find(file => {
+                  const filePath = path.join(downloadDir, file);
+                  return fs.statSync(filePath).size > 0;
+              });
+    
+              if (completedFile && !downloadInProgress) {
+                  downloadedFile = completedFile;
+                  return true;
+              }
+    
+              return false;
+          }, timeout, "Download option was clicked, but no file was downloaded.");
+    
+          return downloadedFile;
+      }
+    
+      // ------------------------------------------------
+      // HELPER 5: CHECK AND DOWNLOAD A SHIPPING LABEL
+      // ------------------------------------------------
+    
+      async function checkAndDownloadShippingLabel(labelType, titleSelector) {
+          console.log(`\n========== ${labelType} SHIPPING LABEL ==========`);
+    
+          const labelLinks = await driver.findElements(
+              By.css(`div.modal.in ${titleSelector}`)
+          );
+    
+          let labelLink = null;
+    
+          for (const link of labelLinks) {
+              if (await link.isDisplayed().catch(() => false)) {
+                  labelLink = link;
+                  break;
+              }
+          }
+    
+          if (!labelLink) {
+              console.log(`⚠ ${labelType}: No shipping label available.`);
+              console.log(`No download available for ${labelType}.`);
+              return false;
+          }
+    
+          const trackingId = (await labelLink.getText()).trim();
+    
+          console.log(`${labelType} Tracking ID: ${trackingId || "Not displayed"}`);
+    
+          // Get the table row containing this shipping label.
+          const shippingRow = await driver.executeScript(
+              element => element.closest("tr"),
+              labelLink
+          );
+    
+          if (!shippingRow) {
+              console.log(`No download available for ${labelType}.`);
+              return false;
+          }
+    
+          // Find Download only inside this shipping label row.
+          const downloadButtons = await shippingRow.findElements(
+              By.css("span[ng-click*='downloadShippingLabel']")
+          );
+    
+          let downloadButton = null;
+    
+          for (const button of downloadButtons) {
+              if (
+                  await button.isDisplayed().catch(() => false) &&
+                  await button.isEnabled().catch(() => false)
+              ) {
+                  downloadButton = button;
+                  break;
+              }
+          }
+    
+          if (!downloadButton) {
+              console.log(`No download available for ${labelType}.`);
+              return false;
+          }
+    
+          console.log(`✓ ${labelType}: Download option is available.`);
+    
+          const downloadDir = getDownloadDir();
+          const filesBefore = getExistingFiles(downloadDir);
+    
+          await driver.executeScript(
+              "arguments[0].scrollIntoView({block:'center'});",
+              downloadButton
+          );
+    
+          await downloadButton.click();
+    
+          console.log(`⏳ ${labelType}: Download clicked. Waiting for file...`);
+    
+          const downloadedFile = await waitForDownloadedFile(
+              downloadDir,
+              filesBefore,
+              30000
+          );
+    
+          const downloadedPath = path.join(downloadDir, downloadedFile);
+          const fileSize = fs.statSync(downloadedPath).size;
+    
+          expect(
+              fs.existsSync(downloadedPath),
+              `${labelType}: downloaded file should exist.`
+          ).to.equal(true);
+    
+          expect(
+              fileSize,
+              `${labelType}: downloaded file should not be empty.`
+          ).to.be.greaterThan(0);
+    
+          console.log(`✓ ${labelType}: File downloaded successfully.`);
+          console.log(`Downloaded File: ${downloadedFile}`);
+          console.log(`File Size      : ${fileSize} bytes`);
+    
+          return true;
+      }
+    
+      try {
+          // ==========================================
+          // STEP 1: OPEN PICKUP PAGE
+          // ==========================================
+    
+          await pickupPage.open();
+          await pickupPage.waitForPickupDataReady();
+    
+          console.log("✓ Pickup page loaded successfully.");
+    
+          // ==========================================
+          // STEP 2: SEARCH CUSTOMER
+          // ==========================================
+    
+          await pickupPage.searchPickupCustomer(customerName);
+    
+          console.log(`✓ Customer searched: ${customerName}`);
+    
+          // ==========================================
+          // STEP 3: OPEN FIRST DOCUMENT
+          // ==========================================
+    
+          const docId = await pickupPage.clickFirstPickupDocId();
+    
+          console.log(`✓ Document ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 4: WAIT FOR DOCUMENT POPUP
+          // ==========================================
+    
+          await waitForPopupLoadingToFinish();
+    
+          popupOpened = true;
+    
+          console.log(`✓ Document popup opened for Doc ID: ${docId}`);
+    
+          // ==========================================
+          // STEP 5: CHECK TRACK OUT SHIPPING LABEL
+          // ==========================================
+    
+          const trackOutDownloaded = await checkAndDownloadShippingLabel(
+              "TRACK OUT",
+              "a[title='test-track-out-1']"
+          );
+    
+          // ==========================================
+          // STEP 6: CHECK TRACK IN SHIPPING LABEL
+          // ==========================================
+    
+          const trackInDownloaded = await checkAndDownloadShippingLabel(
+              "TRACK IN",
+              "a[title*='test-track-in-1']"
+          );
+    
+          // ==========================================
+          // STEP 7: SUMMARY
+          // ==========================================
+    
+          console.log("\n========== TC_PICKUP_014 SUMMARY ==========");
+          console.log(`Document ID       : ${docId}`);
+          console.log(
+              `Track Out Download: ${trackOutDownloaded ? "Downloaded" : "Not Available"}`
+          );
+          console.log(
+              `Track In Download : ${trackInDownloaded ? "Downloaded" : "Not Available"}`
+          );
+          console.log("============================================");
+    
+          console.log("✓ TC_PICKUP_014 completed.");
+    
+      } finally {
+          // ==========================================
+          // STEP 8: CLOSE DOCUMENT POPUP
+          // ==========================================
+    
+          if (popupOpened) {
+              await closeDocumentPopup();
+          }
+    
+          console.log("========== TC_PICKUP_014 FINISHED ==========\n");
+      }
+    });
     
     it("TC_PICKUP_009 - Verify document counts for 14-10-2026", async function () {
         const selectedDate = "2026-10-14";

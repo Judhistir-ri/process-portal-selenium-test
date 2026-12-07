@@ -1367,8 +1367,6 @@ it("TC_PICKUP_011 - Verify Track Out Shipping Label Details", async function () 
   }
 });
 
-
-
 it("TC_PICKUP_012 - Verify Track In Shipping Label Details", async function () {
   this.timeout(180000);
 
@@ -1803,7 +1801,6 @@ it("TC_PICKUP_012 - Verify Track In Shipping Label Details", async function () {
   }
 });
 
-
 it("TC_PICKUP_013 - Verify Document Processing Timeline and Progress", async function () {
   this.timeout(180000);
 
@@ -2188,11 +2185,6 @@ it("TC_PICKUP_013 - Verify Document Processing Timeline and Progress", async fun
       console.log("========== TC_PICKUP_013 FINISHED ==========\n");
   }
 });
-
-
-// ============================================================
-// TC_PICKUP_014 - Verify Track In and Track Out Shipping Label Downloads
-// ============================================================
 
 it("TC_PICKUP_014 - Verify Track In and Track Out Shipping Label Downloads", async function () {
   this.timeout(240000);
