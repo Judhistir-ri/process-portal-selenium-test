@@ -2533,6 +2533,597 @@ it("TC_PICKUP_014 - Verify Track In and Track Out Shipping Label Downloads", asy
 });
 
 
+it("TC_PICKUP_015 - Verify invalid customer search displays no matching records", async function () {
+    this.timeout(120000);
+
+    const invalidCustomer = "INVALID_CUSTOMER_123456";
+
+    console.log(
+        "\n========== TC_PICKUP_015 - INVALID CUSTOMER SEARCH =========="
+    );
+
+    try {
+        // Step 1: Wait for Pickup Queue data.
+        await pickupPage.waitForPickupDataReady();
+
+        // Step 2: Enter an invalid customer name.
+        const searchBox = await driver.wait(
+            until.elementLocated(
+                By.css("input[placeholder='Filter Anything']")
+            ),
+            20000,
+            "Filter Anything search box was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(searchBox),
+            10000
+        );
+
+        await searchBox.clear();
+        await searchBox.sendKeys(invalidCustomer);
+
+        console.log(`✓ Entered invalid customer: ${invalidCustomer}`);
+
+        // Step 3: Wait for the filter to finish updating.
+        await pickupPage.waitForLoadingToFinish(60000);
+
+        // Step 4: Read actual document rows from both panels.
+        const result = await driver.wait(
+            async () => {
+                return await driver.executeScript(() => {
+                    const pickupPanel =
+                        document.querySelector("div.pickup");
+
+                    const completedPanel =
+                        document.querySelector("div.completed-docs");
+
+                    if (!pickupPanel || !completedPanel) {
+                        return null;
+                    }
+
+                    const pickupRows = Array.from(
+                        pickupPanel.querySelectorAll("tbody tr")
+                    ).filter(row =>
+                        row.querySelector("td.docIdColPickup a")
+                    );
+
+                    const completedRows = Array.from(
+                        completedPanel.querySelectorAll("tbody tr")
+                    ).filter(row => {
+                        const cells = row.querySelectorAll("td");
+
+                        return (
+                            cells.length > 0 &&
+                            row.innerText.trim().length > 0 &&
+                            !/no documents found|no matching records|no data available/i
+                                .test(row.innerText)
+                        );
+                    });
+
+                    const messages = [
+                        pickupPanel.innerText,
+                        completedPanel.innerText
+                    ].join(" ");
+
+                    return {
+                        pickupCount: pickupRows.length,
+                        completedCount: completedRows.length,
+                        message: messages
+                    };
+                });
+            },
+            30000,
+            "Pickup and Completed panels were not available."
+        );
+
+        // Step 5: Print results.
+        const totalRecords =
+            result.pickupCount + result.completedCount;
+
+        console.log("\n========== SEARCH RESULT ==========");
+        console.log(`Search Customer  : ${invalidCustomer}`);
+        console.log(`Pickup Records   : ${result.pickupCount}`);
+        console.log(`Completed Records: ${result.completedCount}`);
+        console.log(`Total Records    : ${totalRecords}`);
+
+        const noResultsText =
+            /no documents found|no matching records|no data available|no records found/i
+                .test(result.message);
+
+        console.log(
+            `No-results message: ${noResultsText ? "Displayed" : "Not displayed"}`
+        );
+
+        // Step 6: Verify no matching document records.
+        expect(
+            totalRecords,
+            "Invalid customer search should return zero document records."
+        ).to.equal(0);
+
+        console.log(
+            "✓ Invalid customer search returned no matching records."
+        );
+
+    } finally {
+        // Step 7: Clear the search filter for the next test.
+        const searchBoxes = await driver.findElements(
+            By.css("input[placeholder='Filter Anything']")
+        );
+
+        for (const box of searchBoxes) {
+            if (await box.isDisplayed().catch(() => false)) {
+                await box.clear();
+                break;
+            }
+        }
+
+        await pickupPage.waitForLoadingToFinish(60000);
+
+        console.log("✓ Search filter cleared.");
+        console.log("========== TC_PICKUP_015 FINISHED ==========\n");
+    }
+});
+
+
+it("TC_PICKUP_016 - Verify clearing customer search restores Pickup Queue records", async function () {
+    this.timeout(180000);
+
+    console.log(
+        "\n========== TC_PICKUP_016 - CLEAR CUSTOMER SEARCH =========="
+    );
+
+    const customerName = "JUDHISTIRBEHERA";
+
+    const searchBoxLocator = By.css(
+        "input[placeholder='Filter Anything']"
+    );
+
+    try {
+        // Step 1: Wait for Pickup Queue data.
+        // Do not use waitForPickupQueueReady() here.
+        await pickupPage.waitForPickupDataReady(90000);
+
+        console.log("✓ Pickup Queue data loaded successfully.");
+
+        // Step 2: Capture original document counts.
+        const originalPickupCount =
+            await pickupPage.getSectionTotal("Pickup Queue");
+
+        const originalCompletedCount =
+            await pickupPage.getSectionTotal("Completed");
+
+        console.log("\n========== ORIGINAL RECORD COUNTS ==========");
+        console.log(`Pickup Queue : ${originalPickupCount}`);
+        console.log(`Completed    : ${originalCompletedCount}`);
+
+        expect(originalPickupCount).to.be.at.least(0);
+
+        // Step 3: Find Filter Anything.
+        const searchBox = await driver.wait(
+            until.elementLocated(searchBoxLocator),
+            20000,
+            "Filter Anything search box was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(searchBox),
+            10000
+        );
+
+        // Step 4: Search for a valid customer.
+        await searchBox.clear();
+        await searchBox.sendKeys(customerName);
+
+        console.log(`✓ Searched customer: ${customerName}`);
+
+        // Step 5: Wait for search filtering.
+        await pickupPage.waitForLoadingToFinish(60000);
+
+        await driver.wait(
+            async () => {
+                const pickupCount =
+                    await pickupPage.getSectionTotal("Pickup Queue");
+
+                const completedCount =
+                    await pickupPage.getSectionTotal("Completed");
+
+                return pickupCount + completedCount > 0;
+            },
+            30000,
+            `No records found for customer ${customerName}.`
+        );
+
+        const filteredPickupCount =
+            await pickupPage.getSectionTotal("Pickup Queue");
+
+        const filteredCompletedCount =
+            await pickupPage.getSectionTotal("Completed");
+
+        console.log("\n========== FILTERED RECORD COUNTS ==========");
+        console.log(`Pickup Queue : ${filteredPickupCount}`);
+        console.log(`Completed    : ${filteredCompletedCount}`);
+
+        expect(
+            filteredPickupCount + filteredCompletedCount
+        ).to.be.greaterThan(0);
+
+        // Step 6: Clear the customer search.
+        await searchBox.clear();
+
+        console.log("✓ Customer search cleared.");
+
+        // Step 7: Wait until original counts are restored.
+        await driver.wait(
+            async () => {
+                await pickupPage.waitForLoadingToFinish(30000);
+
+                const currentPickupCount =
+                    await pickupPage.getSectionTotal("Pickup Queue");
+
+                const currentCompletedCount =
+                    await pickupPage.getSectionTotal("Completed");
+
+                return (
+                    currentPickupCount === originalPickupCount &&
+                    currentCompletedCount === originalCompletedCount
+                );
+            },
+            60000,
+            "Original Pickup Queue records were not restored after clearing search."
+        );
+
+        // Step 8: Verify restored counts.
+        const restoredPickupCount =
+            await pickupPage.getSectionTotal("Pickup Queue");
+
+        const restoredCompletedCount =
+            await pickupPage.getSectionTotal("Completed");
+
+        console.log("\n========== RESTORED RECORD COUNTS ==========");
+        console.log(`Original Pickup Queue : ${originalPickupCount}`);
+        console.log(`Restored Pickup Queue : ${restoredPickupCount}`);
+        console.log(`Original Completed    : ${originalCompletedCount}`);
+        console.log(`Restored Completed    : ${restoredCompletedCount}`);
+
+        expect(restoredPickupCount).to.equal(originalPickupCount);
+
+        expect(restoredCompletedCount).to.equal(originalCompletedCount);
+
+        console.log(
+            "\n✓ Clearing customer search restored the original records."
+        );
+
+        console.log("========== TC_PICKUP_016 PASSED ==========\n");
+
+    } finally {
+        // Always clear the search field.
+        try {
+            const searchBoxes = await driver.findElements(
+                searchBoxLocator
+            );
+
+            for (const box of searchBoxes) {
+                if (await box.isDisplayed()) {
+                    await box.clear();
+                    break;
+                }
+            }
+
+            await pickupPage.waitForLoadingToFinish(60000);
+
+            console.log("✓ Search filter cleared.");
+        } catch (error) {
+            console.log(
+                `⚠ Search cleanup warning: ${error.message}`
+            );
+        }
+    }
+});
+
+
+it( "TC_PICKUP_017 - Verify searching with an invalid barcode displays no records",
+    async function () {
+        this.timeout(120000);
+
+        console.log(
+            "\n========== TC_PICKUP_017 - INVALID BARCODE SEARCH =========="
+        );
+
+        const invalidBarcode = "INVALIDBARCODE999999";
+
+        // Search (Barcode) input shown in your screenshot.
+        const barcodeSearchLocator = By.css(
+            "input[ng-model='searchOptions.searchKeyword']"
+        );
+
+        try {
+            // Step 1: Wait until the Pickup page is ready.
+            await pickupPage.waitForLoadingToFinish();
+
+            // Step 2: Capture the Search (Barcode) input.
+            const searchBox = await driver.wait(
+                until.elementLocated(barcodeSearchLocator),
+                20000,
+                "Search (Barcode) input was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(searchBox),
+                10000,
+                "Search (Barcode) input is not visible."
+            );
+
+            // Step 3: Enter an invalid barcode.
+            await searchBox.clear();
+            await searchBox.sendKeys(invalidBarcode);
+
+            console.log(
+                `✓ Entered invalid barcode: ${invalidBarcode}`
+            );
+
+            // Step 4: Verify the entered value.
+            await driver.wait(
+                async () => {
+                    const value = await searchBox.getAttribute("value");
+                    return value.trim() === invalidBarcode;
+                },
+                10000,
+                "Invalid barcode was not entered correctly."
+            );
+
+            // Step 5: Wait for the barcode search to finish.
+            await pickupPage.waitForLoadingToFinish(60000);
+
+            // Step 6: Verify that no matching records appear
+            // in either Pickup Queue or Completed.
+            await driver.wait(
+                async () => {
+                    const pickupCount =
+                        await pickupPage.getDocumentCount(
+                            pickupPage.pickupPanel
+                        );
+
+                    const completedCount =
+                        await pickupPage.getDocumentCount(
+                            pickupPage.completedPanel
+                        );
+
+                    return (
+                        pickupCount === 0 &&
+                        completedCount === 0
+                    );
+                },
+                30000,
+                "Records were displayed for the invalid barcode."
+            );
+
+            // Step 7: Read final document counts.
+            const pickupCount =
+                await pickupPage.getDocumentCount(
+                    pickupPage.pickupPanel
+                );
+
+            const completedCount =
+                await pickupPage.getDocumentCount(
+                    pickupPage.completedPanel
+                );
+
+            console.log("\n========== SEARCH RESULTS ==========");
+            console.log(`Invalid Barcode : ${invalidBarcode}`);
+            console.log(`Pickup Queue    : ${pickupCount}`);
+            console.log(`Completed       : ${completedCount}`);
+            console.log("====================================");
+
+            // Step 8: Assertions.
+            expect(
+                pickupCount,
+                "Pickup Queue should not display records for an invalid barcode."
+            ).to.equal(0);
+
+            expect(
+                completedCount,
+                "Completed should not display records for an invalid barcode."
+            ).to.equal(0);
+
+            console.log(
+                "✓ No records displayed for the invalid barcode."
+            );
+
+            console.log(
+                "========== TC_PICKUP_017 PASSED ==========\n"
+            );
+
+        } finally {
+            // Step 9: Clear the barcode search field
+            // so the next test starts without a search filter.
+            try {
+                const searchBoxes = await driver.findElements(
+                    barcodeSearchLocator
+                );
+
+                if (searchBoxes.length > 0) {
+                    await searchBoxes[0].clear();
+                    await pickupPage.waitForLoadingToFinish(60000);
+
+                    console.log(
+                        "✓ Barcode search field cleared."
+                    );
+                }
+            } catch (cleanupError) {
+                console.log(
+                    `⚠ Barcode search cleanup warning: ${cleanupError.message}`
+                );
+            }
+        }
+    }
+);
+
+
+it("TC_PICKUP_018 - Verify Complete button behavior when no document is selected",
+    async function () {
+        this.timeout(120000);
+
+        console.log(
+            "\n========== TC_PICKUP_018 - COMPLETE WITHOUT SELECTION =========="
+        );
+
+        const completeButtonLocator = By.css(
+            "div.pickup button[ng-click*='moveDocuments']"
+        );
+
+        const changeDateModalLocator = By.xpath(
+            "//div[contains(@class,'modal') and contains(@class,'in')" +
+            "][.//*[contains(translate(normalize-space(.)," +
+            "'abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ')," +
+            "'CHANGE DATE')]]"
+        );
+
+        const saveButtonLocator = By.css(
+            "button[ng-click='ok()']"
+        );
+
+        const cancelButtonLocator = By.xpath(
+            "//div[contains(@class,'modal') and contains(@class,'in')]" +
+            "//button[normalize-space()='Cancel']"
+        );
+
+        let modalOpened = false;
+
+        try {
+            // Step 1: Wait for Pickup Queue to load.
+            await pickupPage.waitForLoadingToFinish(60000);
+
+            console.log("✓ Pickup page loaded.");
+
+            // Step 2: Capture the original Pickup Queue and Completed totals.
+            const originalPickupCount =
+                await pickupPage.getSectionTotal("Pickup Queue");
+
+            const originalCompletedCount =
+                await pickupPage.getSectionTotal("Completed");
+
+            console.log(
+                `Original Pickup Queue Total: ${originalPickupCount}`
+            );
+
+            console.log(
+                `Original Completed Total: ${originalCompletedCount}`
+            );
+
+            // Step 3: Click Complete without selecting a document.
+            const completeButton = await driver.wait(
+                until.elementLocated(completeButtonLocator),
+                20000,
+                "Pickup Queue Complete button was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(completeButton),
+                10000
+            );
+
+            await completeButton.click();
+
+            console.log(
+                "✓ Clicked Complete without selecting a document."
+            );
+
+            // Step 4: Verify CHANGE DATE popup opens.
+            const changeDateModal = await driver.wait(
+                until.elementLocated(changeDateModalLocator),
+                15000,
+                "CHANGE DATE popup did not open."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(changeDateModal),
+                10000
+            );
+
+            modalOpened = true;
+
+            console.log("✓ CHANGE DATE popup opened.");
+
+            // Step 5: Click Save without selecting a document.
+            const saveButton = await driver.wait(
+                until.elementLocated(saveButtonLocator),
+                15000,
+                "Save button was not found in CHANGE DATE popup."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(saveButton),
+                10000
+            );
+
+            await saveButton.click();
+
+            console.log(
+                "✓ Clicked Save without selecting a document."
+            );
+
+            // Step 6: Wait for application processing.
+            await pickupPage.waitForLoadingToFinish(30000);
+
+            // Step 7: Verify that no document was moved.
+            const currentPickupCount =
+                await pickupPage.getSectionTotal("Pickup Queue");
+
+            const currentCompletedCount =
+                await pickupPage.getSectionTotal("Completed");
+
+            console.log("\n========== DOCUMENT TOTAL VERIFICATION ==========");
+            console.log(
+                `Pickup Queue: ${originalPickupCount} -> ${currentPickupCount}`
+            );
+
+            console.log(
+                `Completed: ${originalCompletedCount} -> ${currentCompletedCount}`
+            );
+
+            expect(currentPickupCount).to.equal(originalPickupCount);
+
+            expect(currentCompletedCount).to.equal(originalCompletedCount);
+
+            console.log(
+                "✓ No document was moved or completed."
+            );
+
+            console.log(
+                "========== TC_PICKUP_019 PASSED ==========\n"
+            );
+
+        } finally {
+            // Step 8: Close the popup if it remains open.
+            if (modalOpened) {
+                try {
+                    const cancelButtons = await driver.findElements(
+                        cancelButtonLocator
+                    );
+
+                    for (const button of cancelButtons) {
+                        if (await button.isDisplayed()) {
+                            await button.click();
+
+                            console.log(
+                                "✓ CHANGE DATE popup closed."
+                            );
+
+                            break;
+                        }
+                    }
+                } catch (error) {
+                    console.log(
+                        `⚠ Popup cleanup warning: ${error.message}`
+                    );
+                }
+            }
+        }
+    }
+);
+
+
 
   
 

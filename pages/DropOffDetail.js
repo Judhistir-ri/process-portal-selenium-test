@@ -81,9 +81,15 @@ class DropOffDetail {
     this.selectedCourierDocuments = By.xpath(
       "//div[contains(@class,'courier')]//button[contains(.,'Selected')]",
     );
+    // this._selectedDropOffDocuments_ = By.xpath(
+    //   "//div[contains(@class,'process-table-col')][.//table[@id='dropTable']]" +
+    //     "//button[contains(@class,'btn-default') and contains(.,'Selected')]",
+    // );
+
     this._selectedDropOffDocuments_ = By.xpath(
-      "//div[contains(@class,'process-table-col')][.//table[@id='dropTable']]" +
-        "//button[contains(@class,'btn-default') and contains(.,'Selected')]",
+      "//table[@id='dropTable']" +
+      "/ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' col-md-4 ')][1]" +
+      "//button[contains(@class,'btn-default') and contains(normalize-space(.),'Selected')]"
     );
 
     this._selectedCourierDocuments_ = By.xpath(
@@ -2579,6 +2585,103 @@ async completeCourierOrderWithShippingLabels() {
     return true;
   }
 
+  async getDropOffQueuePanel() {
+    const heading = await this.driver.wait(
+        until.elementLocated(
+            By.xpath("//span[normalize-space()='DropOff Queue']")
+        ),
+        30000,
+        "DropOff Queue heading was not found."
+    );
+
+    await this.driver.wait(
+        until.elementIsVisible(heading),
+        10000
+    );
+
+    const panel = await heading.findElement(
+        By.xpath("./ancestor::div[contains(@class,'col-md-4')][1]")
+    );
+
+    return panel;
+}
+
+// Read the Total count from the DropOff Queue
+// async getDropOffQueueTotal() {
+//     const panel = await this.getDropOffQueuePanel();
+
+//     const totalElement = await panel.findElement(
+//         By.xpath(
+//             ".//div[@ng-show='dropOff != null']" +
+//             "//strong[normalize-space()='Total:']" +
+//             "/following-sibling::strong[1]"
+//         )
+//     );
+
+//     const totalText = await totalElement.getText();
+//     const total = Number(totalText.trim());
+
+//     if (!Number.isFinite(total)) {
+//         throw new Error(`Invalid DropOff Queue total: ${totalText}`);
+//     }
+
+//     return total;
+// }
+
+
+// Click Select All Documents
+async clickSelectAllDropOffDocuments() {
+    const panel = await this.getDropOffQueuePanel();
+
+    const selectAllButton = await panel.findElement(
+        By.xpath(
+            ".//button[contains(@class,'btn-info') " +
+            "and contains(normalize-space(.),'Select All Documents')]"
+        )
+    );
+
+    await this.driver.wait(
+        until.elementIsVisible(selectAllButton),
+        10000
+    );
+
+    await this.driver.wait(
+        until.elementIsEnabled(selectAllButton),
+        10000
+    );
+
+    await selectAllButton.click();
+
+    console.log("✓ Clicked Select All Documents.");
+}
+
+async getDropOffSelectedCount() {
+    const selectedButton = await this.driver.wait(
+        until.elementLocated(
+            By.xpath(
+                "//button[contains(@class,'btn-default') " +
+                "and contains(normalize-space(.),'Selected')]"
+            )
+        ),
+        20000,
+        "Selected count button was not found."
+    );
+
+    await this.driver.wait(
+        until.elementIsVisible(selectedButton),
+        10000
+    );
+
+    const selectedText = await selectedButton.getText();
+
+    const match = selectedText.match(/Selected\s*:\s*(\d+)/i);
+
+    if (!match) {
+        throw new Error(`Unable to read Selected count: ${selectedText}`);
+    }
+
+    return Number(match[1]);
+}
   
 
 }
