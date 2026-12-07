@@ -807,6 +807,325 @@ async waitForPickupQueueReady(timeout = 60000) {
 }
 
 
+// ======================================================
+// WAIT FOR PICKUP QUEUE DATA TO LOAD
+// ======================================================
+async waitForPickupDataReady(timeout = 90000) {
+    await this.waitForLoadingToFinish(timeout);
+
+    await this.driver.wait(async () => {
+        try {
+            return await this.driver.executeScript(() => {
+                const panel = document.querySelector("div.pickup");
+
+                if (!panel || panel.offsetParent === null) {
+                    return false;
+                }
+
+                const text = (panel.innerText || "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+
+                const rows = Array.from(
+                    panel.querySelectorAll("tbody tr")
+                );
+
+                const hasData = rows.some(row => {
+                    const rowText = (row.innerText || "").trim();
+
+                    return (
+                        rowText.length > 0 &&
+                        !/no documents found/i.test(rowText) &&
+                        row.querySelector("td.docIdColPickup a")
+                    );
+                });
+
+                return /Total\s*:/i.test(text) &&
+                    (hasData || /Total\s*:\s*0/i.test(text));
+            });
+        } catch (error) {
+            return false;
+        }
+    }, timeout, "Pickup Queue data did not finish loading.");
+
+    await this.waitForLoadingToFinish(timeout);
+
+    console.log("✓ Pickup Queue data loaded successfully.");
+}
+
+
+// ======================================================
+// SEARCH CUSTOMER IN FILTER ANYTHING
+// ======================================================
+async searchPickupCustomer(customerName) {
+    await this.waitForPickupDataReady();
+
+    const searchLocator = By.css(
+        "input[placeholder='Filter Anything']"
+    );
+
+    // Re-find the input on every attempt.
+    await this.driver.wait(async () => {
+        try {
+            const elements = await this.driver.findElements(
+                searchLocator
+            );
+
+            for (const element of elements) {
+                if (
+                    await element.isDisplayed() &&
+                    await element.isEnabled()
+                ) {
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (error) {
+            return false;
+        }
+    }, 30000, "Filter Anything search box is not ready.");
+
+    const searchBox = await this.driver.findElement(searchLocator);
+
+    await searchBox.clear();
+    await searchBox.sendKeys(customerName);
+
+    console.log(`✓ Searched customer: ${customerName}`);
+
+    // Wait for Angular filtering to finish.
+    await this.waitForLoadingToFinish();
+
+    // Check filtered data using DOM text, not stored WebElements.
+    await this.driver.wait(async () => {
+        try {
+            return await this.driver.executeScript(
+                (name) => {
+                    const panel = document.querySelector("div.pickup");
+
+                    if (!panel) return false;
+
+                    const rows = Array.from(
+                        panel.querySelectorAll("tbody tr")
+                    );
+
+                    return rows.some(row =>
+                        (row.innerText || "")
+                            .toUpperCase()
+                            .includes(name.toUpperCase())
+                    );
+                },
+                customerName
+            );
+        } catch (error) {
+            return false;
+        }
+    }, 60000, `No Pickup Queue record found for ${customerName}.`);
+
+    console.log(`✓ Filtered Pickup Queue record found.`);
+}
+
+
+// ======================================================
+// GET FIRST DOC ID FROM FILTERED PICKUP QUEUE
+// ======================================================
+async getFirstPickupDocId() {
+    const docIdLocator = By.css(
+        "div.pickup td.docIdColPickup a"
+    );
+
+    // Wait for a visible Doc ID link.
+    await this.driver.wait(async () => {
+        try {
+            const links = await this.driver.findElements(
+                docIdLocator
+            );
+
+            for (const link of links) {
+                if (await link.isDisplayed()) {
+                    const text = (await link.getText()).trim();
+
+                    if (text) return true;
+                }
+            }
+
+            return false;
+        } catch (error) {
+            return false;
+        }
+    }, 30000, "No Doc ID was found in Pickup Queue.");
+
+    // Always locate a fresh element after Angular refresh.
+    const links = await this.driver.findElements(docIdLocator);
+
+    for (const link of links) {
+        try {
+            if (!(await link.isDisplayed())) continue;
+
+            const docId = (await link.getText()).trim();
+
+            if (docId) {
+                console.log(`✓ First Pickup Doc ID: ${docId}`);
+                return docId;
+            }
+        } catch (error) {
+            // Angular refreshed the row. Re-query on the next attempt.
+            return await this.getFirstPickupDocId();
+        }
+    }
+
+    throw new Error("Could not retrieve the first Pickup Doc ID.");
+}
+
+
+// ======================================================
+// CLICK FIRST DOC ID
+// ======================================================
+async clickFirstPickupDocId() {
+    const docId = await this.getFirstPickupDocId();
+
+    const docIdLocator = By.css(
+        "div.pickup td.docIdColPickup a"
+    );
+
+    await this.driver.wait(async () => {
+        try {
+            const links = await this.driver.findElements(
+                docIdLocator
+            );
+
+            for (const link of links) {
+                if (
+                    await link.isDisplayed() &&
+                    (await link.getText()).trim() === docId
+                ) {
+                    await link.click();
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (error) {
+            return false;
+        }
+    }, 30000, `Could not click Pickup Doc ID ${docId}.`);
+
+    console.log(`✓ Clicked Pickup Doc ID: ${docId}`);
+
+    return docId;
+}
+
+
+
+// Wait until all visible loading overlays disappear.
+async waitForDocumentPopupLoading(timeout = 90000) {
+    console.log("⏳ Waiting for document popup to finish loading...");
+
+    await this.driver.wait(async () => {
+        try {
+            return await this.driver.executeScript(() => {
+                const popup = document.querySelector("div.modal.in");
+
+                if (!popup || popup.offsetParent === null) {
+                    return false;
+                }
+
+                // Check all loading spinners because the overlay
+                // may be outside the document popup.
+                const spinners = Array.from(
+                    document.querySelectorAll(
+                        ".loading-spiner-holder, .loading, .loader, .spinner, .loading-spinner, .preloader"
+                    )
+                );
+
+                const visibleSpinners = spinners.filter(el => {
+                    const style = window.getComputedStyle(el);
+
+                    return (
+                        style.display !== "none" &&
+                        style.visibility !== "hidden" &&
+                        style.opacity !== "0" &&
+                        el.offsetWidth > 0 &&
+                        el.offsetHeight > 0
+                    );
+                });
+
+                return visibleSpinners.length === 0;
+            });
+        } catch (error) {
+            return false;
+        }
+    }, timeout, "Document popup loading spinner did not disappear.");
+
+    console.log("✓ Document popup loading completed.");
+}
+
+
+// Close the document details popup.
+async closeDocumentPopup() {
+    console.log("⏳ Closing document popup...");
+
+    const closeXLocator = By.css(
+        "div.modal.in .modal-header i.fa-times, div.modal.in .modal-header .fa-times"
+    );
+
+    const cancelLocator = By.css(
+        "div.modal.in button[ng-click='cancel()']"
+    );
+
+    let closed = false;
+
+    // First try the X button.
+    const closeButtons = await this.driver.findElements(closeXLocator);
+
+    for (const button of closeButtons) {
+        if (await button.isDisplayed().catch(() => false)) {
+            await button.click();
+            closed = true;
+            break;
+        }
+    }
+
+    // If X is unavailable, try Cancel.
+    if (!closed) {
+        const cancelButtons = await this.driver.findElements(cancelLocator);
+
+        for (const button of cancelButtons) {
+            if (await button.isDisplayed().catch(() => false)) {
+                await button.click();
+                closed = true;
+                break;
+            }
+        }
+    }
+
+    if (!closed) {
+        throw new Error(
+            "Could not find the document popup X or Cancel button."
+        );
+    }
+
+    // Wait until the document popup disappears.
+    await this.driver.wait(async () => {
+        const modals = await this.driver.findElements(
+            By.css("div.modal.in")
+        );
+
+        for (const modal of modals) {
+            if (await modal.isDisplayed().catch(() => false)) {
+                return false;
+            }
+        }
+
+        return true;
+    }, 15000, "Document popup did not close.");
+
+    console.log("✓ Document popup closed successfully.");
+}
+
+
+
+
 
 }
 

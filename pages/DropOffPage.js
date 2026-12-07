@@ -15,6 +15,9 @@ class DropOffPage {
     // ==============================
 
     this.filterAnything = By.css("input[placeholder='Filter Anything']");
+    this.filterSearchButton = By.css(
+      "span#basic-addon1 i.fa-search"
+    );
 
     this.dropOffQueueTable = By.css("#dropTable");
 
@@ -33,12 +36,22 @@ class DropOffPage {
     //       `//td[@title='${orderId}']`,
     //   );
 
+    // this.getOrderIdCell = (orderId) =>
+    // By.xpath(
+    //     `//table[@id='dropTable']//tbody//tr[` +
+    //     `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
+    //     `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
+    // );
+
     this.getOrderIdCell = (orderId) =>
-    By.xpath(
-        `//table[@id='dropTable']//tbody//tr[` +
-        `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
-        `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
-    );
+  By.xpath(
+    `//table[@id='dropTable']//tbody//tr[` +
+    `.//*[normalize-space(.)='${orderId}' or @title='${orderId}']` +
+    `]//td[` +
+    `normalize-space(.)='${orderId}' or @title='${orderId}' or ` +
+    `.//*[normalize-space(.)='${orderId}' or @title='${orderId}']` +
+    `][1]`
+  );
 
     this.getOrderCheckbox = (orderId) =>
       By.xpath(
