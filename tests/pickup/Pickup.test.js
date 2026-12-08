@@ -3125,6 +3125,406 @@ it("TC_PICKUP_018 - Verify Complete button behavior when no document is selected
 
 
 
+
+it("TC_PICKUP_021 - Verify document details popup displays the correct Order ID and Doc ID", async function () {
+    this.timeout(180000);
+
+    console.log("\n========== TC_PICKUP_021 - DOCUMENT DETAILS POPUP ==========");
+
+    const customerName = "JUDHISTIRBEHERA";
+
+    const popupLocator = By.css(
+        "div.modal.in .modal-dialog"
+    );
+
+    let popupOpened = false;
+
+    try {
+        // STEP 1: Open Pickup page and wait for data.
+        // await pickupPage.open();
+        await pickupPage.waitForPickupDataReady();
+
+        console.log("✓ Pickup page loading completed.");
+
+        // STEP 2: Search customer.
+        await pickupPage.searchPickupCustomer(customerName);
+
+        console.log(`✓ Customer searched: ${customerName}`);
+
+        // STEP 3: Capture the Order ID from the same row
+        // that contains the first Pickup Queue Doc ID.
+        const firstRecord = await driver.wait(
+            async () => {
+                try {
+                    return await driver.executeScript(() => {
+                        const docLink = document.querySelector(
+                            "div.pickup td.docIdColPickup a"
+                        );
+
+                        if (!docLink) return null;
+
+                        const row = docLink.closest("tr");
+
+                        if (!row) return null;
+
+                        const cells = Array.from(
+                            row.querySelectorAll("td")
+                        );
+
+                        const docCell = docLink.closest("td");
+                        const docIndex = cells.indexOf(docCell);
+
+                        if (docIndex < 1) return null;
+
+                        const docId = docLink.innerText.trim();
+
+                        // The Order ID is the cell immediately before Doc ID.
+                        const orderId = cells[docIndex - 1]
+                            .innerText.trim();
+
+                        if (!docId || !orderId) return null;
+
+                        return {
+                            orderId,
+                            docId
+                        };
+                    });
+                } catch (error) {
+                    return null;
+                }
+            },
+            30000,
+            "Could not read the first Pickup Queue Order ID and Doc ID."
+        );
+
+        const expectedOrderId = firstRecord.orderId;
+        const expectedDocId = firstRecord.docId;
+
+        console.log("\n========== EXPECTED DETAILS ==========");
+        console.log(`Order ID: ${expectedOrderId}`);
+        console.log(`Doc ID  : ${expectedDocId}`);
+
+        // STEP 4: Click the first Doc ID using the existing
+        // PickupDetail page-object method.
+        const clickedDocId = await pickupPage.clickFirstPickupDocId();
+
+        expect(clickedDocId).to.equal(expectedDocId);
+
+        console.log(`✓ Clicked first Doc ID: ${clickedDocId}`);
+
+        // STEP 5: Wait for the document details popup.
+        const popup = await driver.wait(
+            until.elementLocated(popupLocator),
+            30000,
+            "Document details popup did not open."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(popup),
+            15000,
+            "Document details popup is not visible."
+        );
+
+        popupOpened = true;
+
+        console.log("✓ Document details popup opened.");
+
+        // Wait until the popup displays both Order# and Doc#.
+await driver.wait(
+    async () => {
+        try {
+            const popup = await driver.findElement(
+                By.css("div.modal-dialog.modal-xl")
+            );
+
+            if (!(await popup.isDisplayed())) return false;
+
+            const text = (await popup.getText())
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+
+            return (
+                /Order\s*#\s*:/i.test(text) &&
+                /Doc\s*#\s*:/i.test(text)
+            );
+        } catch (error) {
+            return false;
+        }
+    },
+    30000,
+    "Order ID and Doc ID did not load in the document popup."
+);
+
+console.log("✓ Document popup details loaded.");
+
+        // STEP 7: Read the popup title and details.
+        const modalText = await popup.getText();
+
+        const normalizedText = modalText
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        console.log("\n========== POPUP DETAILS ==========");
+        console.log(normalizedText);
+
+        // STEP 8: Extract Order ID and Doc ID from popup.
+        const orderMatch = normalizedText.match(
+            /Order\s*#\s*:\s*(\d+)/i
+        );
+
+        const docMatch = normalizedText.match(
+            /Doc\s*#\s*:\s*(\d+)/i
+        );
+
+        if (!orderMatch) {
+            throw new Error(
+                "Order ID was not found in the document popup."
+            );
+        }
+
+        if (!docMatch) {
+            throw new Error(
+                "Doc ID was not found in the document popup."
+            );
+        }
+
+        const actualOrderId = orderMatch[1];
+        const actualDocId = docMatch[1];
+
+        console.log("\n========== VERIFICATION ==========");
+        console.log(`Expected Order ID: ${expectedOrderId}`);
+        console.log(`Actual Order ID  : ${actualOrderId}`);
+        console.log(`Expected Doc ID  : ${expectedDocId}`);
+        console.log(`Actual Doc ID    : ${actualDocId}`);
+
+        // STEP 9: Verify both IDs.
+        expect(
+            actualOrderId,
+            "Order ID in popup does not match the Pickup Queue."
+        ).to.equal(expectedOrderId);
+
+        expect(
+            actualDocId,
+            "Doc ID in popup does not match the Pickup Queue."
+        ).to.equal(expectedDocId);
+
+        console.log("✓ Correct Order ID displayed in popup.");
+        console.log("✓ Correct Doc ID displayed in popup.");
+
+        // STEP 10: Close the popup using the existing page-object method.
+        await pickupPage.closeDocumentPopup();
+
+        await driver.wait(
+            async () => {
+                const popups = await driver.findElements(
+                    popupLocator
+                );
+
+                if (popups.length === 0) return true;
+
+                return !(await popups[0].isDisplayed());
+            },
+            15000,
+            "Document details popup did not close."
+        );
+
+        popupOpened = false;
+
+        console.log("✓ Document popup closed successfully.");
+
+        console.log(
+            "\n========== TC_PICKUP_021 PASSED ==========\n"
+        );
+
+    } catch (error) {
+        console.error(
+            `\n✗ TC_PICKUP_021 FAILED: ${error.message}`
+        );
+
+        throw error;
+
+    } finally {
+        // Close the popup if the test fails before closing it.
+        if (popupOpened) {
+            try {
+                await pickupPage.closeDocumentPopup();
+                console.log("✓ Popup closed during cleanup.");
+            } catch (error) {
+                console.log(
+                    `⚠ Popup cleanup warning: ${error.message}`
+                );
+            }
+        }
+
+        // Clear the customer search.
+        try {
+            const searchBox = await driver.findElement(
+                By.css("input[placeholder='Filter Anything']")
+            );
+
+            await searchBox.clear();
+            await pickupPage.waitForLoadingToFinish(60000);
+
+            console.log("✓ Customer search cleared.");
+        } catch (error) {
+            console.log(
+                `⚠ Search cleanup warning: ${error.message}`
+            );
+        }
+    }
+});
+
+
+
+
+it( "TC_PICKUP_020 - Verify date filter with an invalid or unavailable date",
+    async function () {
+        this.timeout(180000);
+
+        const unavailableDate = "2099-12-31";
+
+        console.log(
+            "\n========== TC_PICKUP_020 - UNAVAILABLE DATE FILTER =========="
+        );
+
+        try {
+            // Step 1: Wait for Pickup page to load.
+            await pickupPage.waitForLoadingToFinish(60000);
+
+            console.log("✓ Pickup page loaded.");
+
+            // Step 2: Apply unavailable date.
+            await pickupPage.selectDateFilter(unavailableDate);
+
+            console.log(
+                `✓ Selected unavailable date: ${unavailableDate}`
+            );
+
+            // Step 3: Wait until date-filter results are fully updated.
+            // Spinner disappearance alone does not confirm that Angular
+            // has updated the Total values.
+            let finalCounts = null;
+
+            await driver.wait(
+                async () => {
+                    try {
+                        await pickupPage.waitForLoadingToFinish(10000);
+
+                        const pickupTotal =
+                            await pickupPage.getSectionTotal("Pickup Queue");
+
+                        const completedTotal =
+                            await pickupPage.getSectionTotal("Completed");
+
+                        const pickupRows =
+                            await pickupPage.getDocumentCount(
+                                pickupPage.pickupPanel
+                            );
+
+                        const completedRows =
+                            await pickupPage.getDocumentCount(
+                                pickupPage.completedPanel
+                            );
+
+                        console.log(
+                            `Waiting for date results | Pickup Total: ${pickupTotal}, ` +
+                            `Pickup Rows: ${pickupRows}, Completed Total: ${completedTotal}, ` +
+                            `Completed Rows: ${completedRows}`
+                        );
+
+                        if (
+                            pickupTotal === 0 &&
+                            completedTotal === 0 &&
+                            pickupRows === 0 &&
+                            completedRows === 0
+                        ) {
+                            finalCounts = {
+                                pickupTotal,
+                                completedTotal,
+                                pickupRows,
+                                completedRows
+                            };
+
+                            return true;
+                        }
+
+                        return false;
+
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                90000,
+                "Date filter results did not update to zero within 90 seconds."
+            );
+
+            // Step 4: Read final panel text.
+            const pickupPanelText =
+                await pickupPage.getPanelText(
+                    pickupPage.pickupPanel
+                );
+
+            const completedPanelText =
+                await pickupPage.getPanelText(
+                    pickupPage.completedPanel
+                );
+
+            console.log("\n========== FINAL FILTER RESULTS ==========");
+            console.log(`Selected Date: ${unavailableDate}`);
+            console.log(
+                `Pickup Queue Total: ${finalCounts.pickupTotal}`
+            );
+            console.log(
+                `Completed Total: ${finalCounts.completedTotal}`
+            );
+            console.log(
+                `Pickup Queue Rows: ${finalCounts.pickupRows}`
+            );
+            console.log(
+                `Completed Rows: ${finalCounts.completedRows}`
+            );
+
+            // Step 5: Verify no records are displayed.
+            expect(finalCounts.pickupTotal).to.equal(0);
+            expect(finalCounts.completedTotal).to.equal(0);
+            expect(finalCounts.pickupRows).to.equal(0);
+            expect(finalCounts.completedRows).to.equal(0);
+
+            expect(pickupPanelText).to.match(
+                /No documents found/i
+            );
+
+            expect(completedPanelText).to.match(
+                /No documents found/i
+            );
+
+            console.log(
+                "✓ Both panels display zero documents."
+            );
+
+            console.log(
+                "========== TC_PICKUP_020 PASSED ==========\n"
+            );
+
+        } finally {
+            // Step 6: Clear date filter for the next test.
+            try {
+                await pickupPage.clearDateFilter();
+
+                console.log(
+                    "✓ Date filter cleared. Pickup page restored."
+                );
+            } catch (error) {
+                console.log(
+                    `⚠ Date filter cleanup failed: ${error.message}`
+                );
+            }
+        }
+    }
+);
+
   
 
     it("TC_PICKUP_009 - Verify document counts for 14-10-2026", async function () {
